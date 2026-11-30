@@ -702,9 +702,9 @@
       "persistence": true,
       "multi_tenant": true,
       "real_backend": null,
-      "notes": "14 operations: CreateSecret, GetSecretValue, ListSecrets, DeleteSecret, RestoreSecret, UpdateSecret, DescribeSecret, PutSecretValue, UpdateSecretVersionStage, TagResource, UntagResource, ListSecretVersionIds, RotateSecret, GetRandomPassword, ReplicateSecretToRegions, PutResourcePolicy, GetResourcePolicy, DeleteResourcePolicy, ValidateResourcePolicy. A partial ARN (the ARN without its random suffix) resolves only its own secret.",
+      "notes": "14 operations: CreateSecret, GetSecretValue, ListSecrets, DeleteSecret, RestoreSecret, UpdateSecret, DescribeSecret, PutSecretValue, UpdateSecretVersionStage, TagResource, UntagResource, ListSecretVersionIds, RotateSecret, CancelRotateSecret, GetRandomPassword, ReplicateSecretToRegions, PutResourcePolicy, GetResourcePolicy, DeleteResourcePolicy, ValidateResourcePolicy. A partial ARN (the ARN without its random suffix) resolves only its own secret.",
       "gotchas": [
-        "RotateSecret stores the rotation config but does not invoke a Lambda rotation function",
+        "RotateSecret runs the rotation function through createSecret, setSecret, testSecret and finishSecret. Scheduled rotation is not run, NextRotationDate is reported",
         "Resource policies are evaluated only with AUTH=true",
         "ReplicateSecretToRegions is metadata-only — no cross-region replication"
       ]

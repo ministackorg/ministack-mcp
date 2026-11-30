@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "ministack_version": "1.5.44",
-  "generated_at": "2026-11-23T00:53:56Z",
+  "ministack_version": "1.5.46",
+  "generated_at": "2026-11-30T14:15:21Z",
   "endpoint": {
     "default_url": "http://localhost:4566",
     "default_port": 4566,
@@ -2536,9 +2536,10 @@
         "UpdateEventSourceMapping",
         "UpdateFunctionCode",
         "UpdateFunctionConfiguration",
+        "UpdateFunctionEventInvokeConfig",
         "UpdateFunctionUrlConfig"
       ],
-      "operation_count": 57,
+      "operation_count": 58,
       "extraction_sources": [
         "pinned"
       ]
@@ -3149,6 +3150,7 @@
       "name": "secretsmanager",
       "operations": [
         "BatchGetSecretValue",
+        "CancelRotateSecret",
         "CreateSecret",
         "DeleteResourcePolicy",
         "DeleteSecret",
@@ -3171,7 +3173,7 @@
         "UpdateSecretVersionStage",
         "ValidateResourcePolicy"
       ],
-      "operation_count": 22,
+      "operation_count": 23,
       "extraction_sources": [
         "pinned"
       ]
@@ -3382,6 +3384,7 @@
         "DeleteQueue",
         "GetQueueAttributes",
         "GetQueueUrl",
+        "ListDeadLetterSourceQueues",
         "ListMessageMoveTasks",
         "ListQueueTags",
         "ListQueues",
@@ -3395,7 +3398,7 @@
         "TagQueue",
         "UntagQueue"
       ],
-      "operation_count": 22,
+      "operation_count": 23,
       "extraction_sources": [
         "pinned"
       ]
