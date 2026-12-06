@@ -2114,7 +2114,10 @@
     "UpdateEventSourceMapping",
     "UpdateFunctionCode",
     "UpdateFunctionConfiguration",
-    "UpdateFunctionUrlConfig"
+    "UpdateFunctionUrlConfig",
+    "DeleteResourcePolicy",
+    "GetResourcePolicy",
+    "PutResourcePolicy"
   ],
   "location": [
     "BatchGetDevicePosition",

@@ -32,7 +32,9 @@ import os
 import re
 import shlex
 import subprocess
+import tempfile
 from typing import Any
+from urllib.parse import urlsplit
 
 import requests
 from mcp.server.fastmcp import FastMCP
@@ -435,13 +437,89 @@ def validate_endpoint() -> str:
 # ─── Section 3: Live AWS Interaction ────────────────────────────────────────
 
 _BLOCKED_FLAGS = ("--endpoint-url", "--profile")
+# Subcommands that act on the local machine instead of the endpoint.
+_LOCAL_COMMANDS = {"configure", "history", "login", "logout", "sso"}
+_LOCAL_OPERATIONS = {("eks", "update-kubeconfig"), ("codeartifact", "login"), ("ecr", "get-login"),
+                     ("cloudformation", "package"), ("cloudformation", "deploy"), ("deploy", "push"),
+                     ("emr", "ssh"), ("emr", "socks"), ("emr", "get"), ("emr", "put")}
+# Operations whose last argument is a local file the answer is written to: only /dev/stdout is taken.
+_OUTFILE_OPERATIONS = {("s3api", "get-object"), ("s3api", "get-object-torrent"), ("lambda", "invoke"),
+                       ("glacier", "get-job-output"), ("polly", "synthesize-speech")}
+_S3_TRANSFERS = {"cp", "mv", "sync"}
+# Options that take a value, so the next argument is not a command word or a path.
+_VALUE_OPTIONS = {"--region", "--output", "--query", "--color", "--cli-read-timeout", "--cli-connect-timeout",
+                  "--ca-bundle", "--cli-binary-format", "--acl", "--grants", "--sse", "--sse-c", "--sse-c-key",
+                  "--sse-kms-key-id", "--sse-c-copy-source", "--sse-c-copy-source-key", "--storage-class",
+                  "--website-redirect", "--content-type", "--cache-control", "--content-disposition",
+                  "--content-encoding", "--content-language", "--expires", "--source-region", "--metadata",
+                  "--metadata-directive", "--exclude", "--include", "--expected-size", "--request-payer",
+                  "--checksum-mode", "--checksum-algorithm", "--copy-props", "--page-size"}
+
+
+def _cli_env() -> dict[str, str]:
+    """The CLI's environment: none of the user's AWS settings, an empty config and credentials file of its
+    own, and placeholder keys (a 12-digit MiniStack account ID in AWS_ACCESS_KEY_ID is kept)."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith("AWS_")}
+    empty = os.path.join(tempfile.gettempdir(), "ministack-mcp-aws-empty")
+    if not os.path.exists(empty):
+        with open(empty, "w", encoding="utf-8"):
+            pass
+    key = os.environ.get("AWS_ACCESS_KEY_ID", "")
+    env.update({
+        "AWS_CONFIG_FILE": empty,
+        "AWS_SHARED_CREDENTIALS_FILE": empty,
+        "AWS_ACCESS_KEY_ID": key if re.fullmatch(r"\d{12}", key) else "test",
+        "AWS_SECRET_ACCESS_KEY": "test",
+        "AWS_DEFAULT_REGION": os.environ.get("AWS_DEFAULT_REGION") or os.environ.get("AWS_REGION") or "us-east-1",
+        "AWS_PAGER": "",
+    })
+    return env
+
+
+def _positionals(args: list[str]) -> list[str]:
+    """Arguments that are neither an option nor the value of a known value option. An unknown option is
+    taken as a switch, so a path after it still counts as positional and is checked."""
+    out, skip = [], False
+    for a in args:
+        if skip:
+            skip = False
+        elif a.startswith("--"):
+            skip = "=" not in a and a in _VALUE_OPTIONS
+        else:
+            out.append(a)
+    return out
+
+
+def _local_access(args: list[str]) -> str | None:
+    """Why a command would read or write the local machine, or None."""
+    words = _positionals(args[1:])
+    if any(w in _LOCAL_COMMANDS for w in words[:2]):
+        return "this command works on the local machine, not on MiniStack"
+    command = tuple(words[:2])
+    if command in _LOCAL_OPERATIONS:
+        return f"'aws {' '.join(command)}' works on local files"
+    for i, a in enumerate(args[1:], start=1):
+        value = a.split("=", 1)[1] if a.startswith("--") and "=" in a else a
+        if value.startswith(("file://", "fileb://")) and value.split("://", 1)[1] != "/dev/null":
+            return "file:// and fileb:// arguments read local files"
+        if a.split("=", 1)[0] == "--body" and (value if "=" in a else (args[i + 1] if i + 1 < len(args) else "")) != "/dev/null":
+            return "--body reads a local file"
+    if command in _OUTFILE_OPERATIONS and args[-1] != "/dev/stdout":
+        return f"'aws {' '.join(command)}' writes its answer to a local file: end the command with /dev/stdout"
+    if len(words) >= 2 and words[0] == "s3" and words[1] in _S3_TRANSFERS:
+        if any(not (p.startswith("s3://") or p == "-") for p in words[2:]):
+            return "s3 cp, mv and sync only copy between s3:// locations"
+    return None
 
 
 @mcp.tool()
 def aws_execute(command: str) -> str:
     """Run an AWS CLI command against MiniStack. The command must start with
     'aws'; it runs without a shell and always targets MiniStack's endpoint
-    (--endpoint-url and --profile are rejected). 30s timeout."""
+    (--endpoint-url and --profile are rejected). It runs without your AWS
+    config, credentials or AWS_* variables, and refuses commands that work on
+    local files (configure, file:// arguments, s3 transfers to or from a local
+    path). 30s timeout."""
     try:
         args = shlex.split(command)
     except ValueError as e:
@@ -452,6 +530,9 @@ def aws_execute(command: str) -> str:
     if blocked:
         return json.dumps({"error": f"{blocked[0].split('=', 1)[0]} is not allowed; commands always target MiniStack",
                            "command": command})
+    local = _local_access(args)
+    if local:
+        return json.dumps({"error": f"{local}; commands always target MiniStack", "command": command})
     args = ["aws", "--endpoint-url", _endpoint(), *args[1:]]
     cmd = shlex.join(args)
     try:
@@ -460,6 +541,8 @@ def aws_execute(command: str) -> str:
             capture_output=True,
             text=True,
             timeout=30,
+            env=_cli_env(),
+            stdin=subprocess.DEVNULL,
         )
         return json.dumps({
             "command": cmd,
@@ -1065,6 +1148,15 @@ def explain_error(error_message: str) -> str:
 # ─── Section 7: Smart Context ───────────────────────────────────────────────
 
 
+def _is_ministack_endpoint(ep: str) -> bool:
+    parts = urlsplit(ep)
+    if parts.scheme not in ("http", "https") or parts.query or parts.fragment or parts.username:
+        return False
+    host = (parts.hostname or "").lower()
+    return (host in ("localhost", "::1") or host.startswith("127.")
+            or host == (urlsplit(_endpoint()).hostname or "").lower())
+
+
 def _collect_setup_status(ep: str | None = None) -> dict[str, Any]:
     """Internal helper: query all services and collect current state."""
     ep = ep or _endpoint()
@@ -1320,7 +1412,11 @@ def export_setup(format: str = "terraform") -> str:
 
 @mcp.tool()
 def diff_environments(endpoint_a: str, endpoint_b: str) -> str:
-    """Compare two MiniStack instances by querying resources on each endpoint."""
+    """Compare two MiniStack instances by querying resources on each endpoint.
+    Each endpoint must be a loopback address or the configured MiniStack host."""
+    for ep in (endpoint_a, endpoint_b):
+        if not _is_ministack_endpoint(ep):
+            return json.dumps({"error": f"{ep} is not a loopback address or the configured MiniStack host"})
     status_a = _collect_setup_status(endpoint_a)
     status_b = _collect_setup_status(endpoint_b)
     diff: dict[str, Any] = {"endpoint_a": endpoint_a, "endpoint_b": endpoint_b, "differences": {}}

@@ -48,7 +48,9 @@ Around 40 tools, grouped by what they do:
 **State & health** — `ministack_version`, `ministack_health`, `ministack_reset`,
 `reset_and_verify`, `validate_endpoint`, `get_setup_status`, `get_docker_status`.
 
-**Act on the live emulator** — `aws_execute` (any AWS CLI command),
+**Act on the live emulator** — `aws_execute` (an AWS CLI command against
+MiniStack, run without your AWS config or credentials and refused when it
+would read or write local files),
 `create_resource`, `delete_resource`, `list_resources`, `describe_resource`,
 `invoke_lambda`, `put_s3_object`, `query_dynamodb`, `send_sqs_message`,
 `publish_sns`.
