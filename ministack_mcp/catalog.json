@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "ministack_version": "1.5.47",
-  "generated_at": "2026-12-06T20:03:00Z",
+  "ministack_version": "1.6.0",
+  "generated_at": "2026-12-08T11:52:24Z",
   "endpoint": {
     "default_url": "http://localhost:4566",
     "default_port": 4566,
@@ -9,7 +9,7 @@
     "default_account": "000000000000",
     "default_region": "us-east-1"
   },
-  "service_count": 96,
+  "service_count": 102,
   "services": {
     "_dynamodb_keywords": {
       "name": "_dynamodb_keywords",
@@ -92,6 +92,98 @@
         "SetSubnets"
       ],
       "operation_count": 34,
+      "extraction_sources": [
+        "pinned"
+      ]
+    },
+    "amplifygen3": {
+      "name": "amplifygen3",
+      "operations": [
+        "AcceptForkPullRequestDeployment",
+        "CancelGradualRollout",
+        "CreateApp",
+        "CreateDeployment",
+        "CreateDomainAssociation",
+        "CreateEnvironment",
+        "CreateIntegrationConfiguration",
+        "CreateIntegrationConnection",
+        "CreateNetworkConnector",
+        "CreateSourceUpload",
+        "DeleteAlias",
+        "DeleteApp",
+        "DeleteBackendFromApp",
+        "DeleteBranch",
+        "DeleteDeployment",
+        "DeleteDomainAssociation",
+        "DeleteEnvironment",
+        "DeleteEnvironmentVariables",
+        "DeleteGitConnection",
+        "DeleteIdentityProviderConfig",
+        "DeleteIntegrationConfiguration",
+        "DeleteIntegrationConnection",
+        "DeleteNetworkConnector",
+        "DeleteSourceUpload",
+        "DisableAccessControl",
+        "EnableAccessControl",
+        "GetAccessControl",
+        "GetAlias",
+        "GetApiKey",
+        "GetApp",
+        "GetBranch",
+        "GetDeployment",
+        "GetDomainAssociation",
+        "GetDomainConnectUrl",
+        "GetEnvironment",
+        "GetEnvironmentsForNetworkConnector",
+        "GetFile",
+        "GetFolder",
+        "GetIdentityProviderConfig",
+        "GetIntegrationConfiguration",
+        "GetIntegrationConnection",
+        "GetNetworkConnector",
+        "GetRestoreWindow",
+        "GetSourceUpload",
+        "ListAccessControls",
+        "ListAliases",
+        "ListApiKeys",
+        "ListApps",
+        "ListBranches",
+        "ListDeploymentsForApp",
+        "ListDeploymentsForEnvironment",
+        "ListDomainAssociationsForAccount",
+        "ListDomainAssociationsForApp",
+        "ListEnvironmentVariables",
+        "ListEnvironments",
+        "ListGitBranches",
+        "ListGitConnections",
+        "ListIntegrationConfigurations",
+        "ListIntegrationConnections",
+        "ListIntegrationTypes",
+        "ListNetworkConnectors",
+        "ListPlanViolations",
+        "ListRepositories",
+        "ListSourceUploads",
+        "ListTagsForResource",
+        "PutEnvironmentVariables",
+        "PutIdentityProviderConfig",
+        "ResetCache",
+        "RestoreBranch",
+        "ResumeBackend",
+        "RevokeApiKey",
+        "RotateIdentityProviderSecret",
+        "StartAuthorizationFlow",
+        "StartCacheRevalidation",
+        "TagResource",
+        "UntagResource",
+        "UpdateAccessControl",
+        "UpdateAliasRouting",
+        "UpdateApp",
+        "UpdateDomainAssociation",
+        "UpdateEnvironment",
+        "UpdateIntegrationConfiguration",
+        "UpdateNetworkConnector"
+      ],
+      "operation_count": 83,
       "extraction_sources": [
         "pinned"
       ]
@@ -302,6 +394,21 @@
       "operation_count": 33,
       "extraction_sources": [
         "pinned"
+      ]
+    },
+    "application_autoscaling": {
+      "name": "application_autoscaling",
+      "operations": [
+        "DeleteScalingPolicy",
+        "DeregisterScalableTarget",
+        "DescribeScalableTargets",
+        "DescribeScalingPolicies",
+        "PutScalingPolicy",
+        "RegisterScalableTarget"
+      ],
+      "operation_count": 6,
+      "extraction_sources": [
+        "dict-keys (6)"
       ]
     },
     "appsync": {
@@ -1588,24 +1695,34 @@
     "ecs": {
       "name": "ecs",
       "operations": [
+        "AssociateGatewayWithCluster",
         "CreateCapacityProvider",
         "CreateCluster",
+        "CreateExpressGatewayService",
+        "CreateGateway",
         "CreateService",
         "DeleteAccountSetting",
         "DeleteAttributes",
         "DeleteCapacityProvider",
         "DeleteCluster",
+        "DeleteExpressGatewayService",
+        "DeleteGateway",
         "DeleteService",
         "DeleteTaskDefinitions",
         "DeregisterTaskDefinition",
         "DescribeCapacityProviders",
         "DescribeClusters",
         "DescribeContainerInstances",
+        "DescribeExpressGatewayService",
+        "DescribeGateway",
+        "DescribeGatewayResources",
+        "DescribeGatewayRoute",
         "DescribeServiceDeployments",
         "DescribeServiceRevisions",
         "DescribeServices",
         "DescribeTaskDefinition",
         "DescribeTasks",
+        "DisassociateGatewayFromCluster",
         "DiscoverPollEndpoint",
         "ExecuteCommand",
         "GetTaskProtection",
@@ -1613,6 +1730,9 @@
         "ListAttributes",
         "ListClusters",
         "ListContainerInstances",
+        "ListGatewayClusterAssociations",
+        "ListGatewayRoutes",
+        "ListGateways",
         "ListServiceDeployments",
         "ListServices",
         "ListServicesByNamespace",
@@ -1635,10 +1755,12 @@
         "UpdateCapacityProvider",
         "UpdateCluster",
         "UpdateClusterSettings",
+        "UpdateExpressGatewayService",
+        "UpdateGateway",
         "UpdateService",
         "UpdateTaskProtection"
       ],
-      "operation_count": 49,
+      "operation_count": 64,
       "extraction_sources": [
         "pinned"
       ]
@@ -1908,6 +2030,7 @@
         "BatchGetTriggers",
         "BatchStopJobRun",
         "BatchUpdatePartition",
+        "CreateCatalog",
         "CreateClassifier",
         "CreateConnection",
         "CreateCrawler",
@@ -1921,6 +2044,7 @@
         "CreateTrigger",
         "CreateUserDefinedFunction",
         "CreateWorkflow",
+        "DeleteCatalog",
         "DeleteClassifier",
         "DeleteColumnStatisticsForPartition",
         "DeleteColumnStatisticsForTable",
@@ -1935,6 +2059,8 @@
         "DeleteTrigger",
         "DeleteUserDefinedFunction",
         "DeleteWorkflow",
+        "GetCatalog",
+        "GetCatalogs",
         "GetClassifier",
         "GetClassifiers",
         "GetColumnStatisticsForPartition",
@@ -1974,6 +2100,7 @@
         "StopTrigger",
         "TagResource",
         "UntagResource",
+        "UpdateCatalog",
         "UpdateColumnStatisticsForPartition",
         "UpdateColumnStatisticsForTable",
         "UpdateCrawler",
@@ -1985,7 +2112,7 @@
         "UpdateUserDefinedFunction",
         "UpdateWorkflow"
       ],
-      "operation_count": 84,
+      "operation_count": 89,
       "extraction_sources": [
         "pinned"
       ]
@@ -2547,6 +2674,35 @@
         "pinned"
       ]
     },
+    "lambda_web": {
+      "name": "lambda_web",
+      "operations": [
+        "CreateWebFunction",
+        "CreateWebFunctionEndpoint",
+        "CreateWebFunctionRevision",
+        "DeleteResourcePolicy",
+        "DeleteWebFunction",
+        "DeleteWebFunctionEndpoint",
+        "DeleteWebFunctionRevision",
+        "GetResourcePolicy",
+        "GetWebAccountSettings",
+        "GetWebFunction",
+        "GetWebFunctionEndpoint",
+        "GetWebFunctionRevision",
+        "ListTags",
+        "ListWebFunctionEndpoints",
+        "ListWebFunctionRevisions",
+        "ListWebFunctions",
+        "PutResourcePolicy",
+        "TagResource",
+        "UntagResource",
+        "UpdateWebFunctionEndpoint"
+      ],
+      "operation_count": 20,
+      "extraction_sources": [
+        "pinned"
+      ]
+    },
     "location": {
       "name": "location",
       "operations": [
@@ -2941,6 +3097,7 @@
         "DeleteBucket",
         "DeleteBucketCors",
         "DeleteBucketEncryption",
+        "DeleteBucketIntelligentTieringConfiguration",
         "DeleteBucketLifecycle",
         "DeleteBucketOwnershipControls",
         "DeleteBucketPolicy",
@@ -2963,6 +3120,7 @@
         "GetBucketAcl",
         "GetBucketCors",
         "GetBucketEncryption",
+        "GetBucketIntelligentTieringConfiguration",
         "GetBucketLifecycleConfiguration",
         "GetBucketLocation",
         "GetBucketLogging",
@@ -2990,6 +3148,7 @@
         "HeadObject",
         "ListAccessPoints",
         "ListAccessPointsForObjectLambda",
+        "ListBucketIntelligentTieringConfigurations",
         "ListBuckets",
         "ListMultiRegionAccessPoints",
         "ListMultipartUploads",
@@ -3006,6 +3165,7 @@
         "PutBucketAcl",
         "PutBucketCors",
         "PutBucketEncryption",
+        "PutBucketIntelligentTieringConfiguration",
         "PutBucketLifecycleConfiguration",
         "PutBucketLogging",
         "PutBucketNotificationConfiguration",
@@ -3031,7 +3191,7 @@
         "UploadPartCopy",
         "WriteGetObjectResponse"
       ],
-      "operation_count": 104,
+      "operation_count": 108,
       "extraction_sources": [
         "pinned"
       ]
@@ -3128,6 +3288,32 @@
         "pinned"
       ]
     },
+    "sagemaker": {
+      "name": "sagemaker",
+      "operations": [
+        "AddTags",
+        "BatchGetRecord",
+        "BatchWriteRecord",
+        "CreateFeatureGroup",
+        "DeleteFeatureGroup",
+        "DeleteRecord",
+        "DeleteTags",
+        "DescribeFeatureGroup",
+        "DescribeFeatureMetadata",
+        "GetRecord",
+        "ListFeatureGroups",
+        "ListRecords",
+        "ListTags",
+        "PutRecord",
+        "UpdateFeatureGroup",
+        "UpdateFeatureMetadata",
+        "UpdateRecord"
+      ],
+      "operation_count": 17,
+      "extraction_sources": [
+        "pinned"
+      ]
+    },
     "scheduler": {
       "name": "scheduler",
       "operations": [
@@ -3145,6 +3331,30 @@
         "UpdateSchedule"
       ],
       "operation_count": 12,
+      "extraction_sources": [
+        "pinned"
+      ]
+    },
+    "schemas": {
+      "name": "schemas",
+      "operations": [
+        "CreateRegistry",
+        "CreateSchema",
+        "DeleteRegistry",
+        "DeleteSchema",
+        "DeleteSchemaVersion",
+        "DescribeRegistry",
+        "DescribeSchema",
+        "ListRegistries",
+        "ListSchemaVersions",
+        "ListSchemas",
+        "ListTagsForResource",
+        "TagResource",
+        "UntagResource",
+        "UpdateRegistry",
+        "UpdateSchema"
+      ],
+      "operation_count": 15,
       "extraction_sources": [
         "pinned"
       ]
@@ -3224,10 +3434,12 @@
       "name": "ses",
       "operations": [
         "CreateConfigurationSet",
+        "CreateConfigurationSetEventDestination",
         "CreateReceiptRule",
         "CreateReceiptRuleSet",
         "CreateTemplate",
         "DeleteConfigurationSet",
+        "DeleteConfigurationSetEventDestination",
         "DeleteIdentity",
         "DeleteReceiptRule",
         "DeleteReceiptRuleSet",
@@ -3246,6 +3458,7 @@
         "ListReceiptRuleSets",
         "ListTemplates",
         "ListVerifiedEmailAddresses",
+        "PutConfigurationSetDeliveryOptions",
         "SendBulkTemplatedEmail",
         "SendEmail",
         "SendRawEmail",
@@ -3253,13 +3466,14 @@
         "SetActiveReceiptRuleSet",
         "SetIdentityFeedbackForwardingEnabled",
         "SetIdentityNotificationTopic",
+        "UpdateConfigurationSetEventDestination",
         "UpdateTemplate",
         "VerifyDomainDkim",
         "VerifyDomainIdentity",
         "VerifyEmailAddress",
         "VerifyEmailIdentity"
       ],
-      "operation_count": 35,
+      "operation_count": 39,
       "extraction_sources": [
         "pinned"
       ]
@@ -3561,6 +3775,67 @@
         "StopTextTranslationJob"
       ],
       "operation_count": 4,
+      "extraction_sources": [
+        "pinned"
+      ]
+    },
+    "vpc_lattice": {
+      "name": "vpc_lattice",
+      "operations": [
+        "BatchUpdateRule",
+        "CreateAccessLogSubscription",
+        "CreateListener",
+        "CreateRule",
+        "CreateService",
+        "CreateServiceNetwork",
+        "CreateServiceNetworkServiceAssociation",
+        "CreateServiceNetworkVpcAssociation",
+        "CreateTargetGroup",
+        "DeleteAccessLogSubscription",
+        "DeleteAuthPolicy",
+        "DeleteListener",
+        "DeleteResourcePolicy",
+        "DeleteRule",
+        "DeleteService",
+        "DeleteServiceNetwork",
+        "DeleteServiceNetworkServiceAssociation",
+        "DeleteServiceNetworkVpcAssociation",
+        "DeleteTargetGroup",
+        "DeregisterTargets",
+        "GetAccessLogSubscription",
+        "GetAuthPolicy",
+        "GetListener",
+        "GetResourcePolicy",
+        "GetRule",
+        "GetService",
+        "GetServiceNetwork",
+        "GetServiceNetworkServiceAssociation",
+        "GetServiceNetworkVpcAssociation",
+        "GetTargetGroup",
+        "ListAccessLogSubscriptions",
+        "ListListeners",
+        "ListRules",
+        "ListServiceNetworkServiceAssociations",
+        "ListServiceNetworkVpcAssociations",
+        "ListServiceNetworks",
+        "ListServices",
+        "ListTagsForResource",
+        "ListTargetGroups",
+        "ListTargets",
+        "PutAuthPolicy",
+        "PutResourcePolicy",
+        "RegisterTargets",
+        "TagResource",
+        "UntagResource",
+        "UpdateAccessLogSubscription",
+        "UpdateListener",
+        "UpdateRule",
+        "UpdateService",
+        "UpdateServiceNetwork",
+        "UpdateServiceNetworkVpcAssociation",
+        "UpdateTargetGroup"
+      ],
+      "operation_count": 52,
       "extraction_sources": [
         "pinned"
       ]
