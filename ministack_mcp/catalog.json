@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "ministack_version": "1.6.0",
-  "generated_at": "2026-12-08T11:52:24Z",
+  "ministack_version": "1.6.1",
+  "generated_at": "2026-12-10T13:44:27Z",
   "endpoint": {
     "default_url": "http://localhost:4566",
     "default_port": 4566,
@@ -9,7 +9,7 @@
     "default_account": "000000000000",
     "default_region": "us-east-1"
   },
-  "service_count": 102,
+  "service_count": 103,
   "services": {
     "_dynamodb_keywords": {
       "name": "_dynamodb_keywords",
@@ -1159,6 +1159,20 @@
         "pinned"
       ]
     },
+    "codedeploy": {
+      "name": "codedeploy",
+      "operations": [
+        "GetApplication",
+        "GetDeployment",
+        "GetDeploymentGroup",
+        "ListDeploymentGroups",
+        "ListDeployments"
+      ],
+      "operation_count": 5,
+      "extraction_sources": [
+        "dict-keys (5)"
+      ]
+    },
     "cognito": {
       "name": "cognito",
       "operations": [
@@ -2053,6 +2067,7 @@
         "DeleteDatabase",
         "DeleteJob",
         "DeletePartition",
+        "DeletePartitionIndex",
         "DeleteSecurityConfiguration",
         "DeleteTable",
         "DeleteTableOptimizer",
@@ -2112,7 +2127,7 @@
         "UpdateUserDefinedFunction",
         "UpdateWorkflow"
       ],
-      "operation_count": 89,
+      "operation_count": 90,
       "extraction_sources": [
         "pinned"
       ]
@@ -3485,6 +3500,7 @@
         "CreateConfigurationSetEventDestination",
         "CreateDedicatedIpPool",
         "CreateEmailIdentity",
+        "CreateEmailIdentityPolicy",
         "CreateEmailTemplate",
         "CreateTenant",
         "CreateTenantResourceAssociation",
@@ -3492,6 +3508,7 @@
         "DeleteConfigurationSetEventDestination",
         "DeleteDedicatedIpPool",
         "DeleteEmailIdentity",
+        "DeleteEmailIdentityPolicy",
         "DeleteEmailTemplate",
         "DeleteTenant",
         "DeleteTenantResourceAssociation",
@@ -3500,6 +3517,7 @@
         "GetConfigurationSetEventDestinations",
         "GetDedicatedIpPool",
         "GetEmailIdentity",
+        "GetEmailIdentityPolicies",
         "GetEmailTemplate",
         "GetTenant",
         "ListConfigurationSets",
@@ -3526,9 +3544,10 @@
         "TagResource",
         "UntagResource",
         "UpdateConfigurationSetEventDestination",
+        "UpdateEmailIdentityPolicy",
         "UpdateEmailTemplate"
       ],
-      "operation_count": 46,
+      "operation_count": 50,
       "extraction_sources": [
         "pinned"
       ]

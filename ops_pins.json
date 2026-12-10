@@ -1784,7 +1784,8 @@
     "DeleteCatalog",
     "GetCatalog",
     "GetCatalogs",
-    "UpdateCatalog"
+    "UpdateCatalog",
+    "DeletePartitionIndex"
   ],
   "iam": [
     "AddRoleToInstanceProfile",
@@ -2846,6 +2847,7 @@
     "CreateConfigurationSetEventDestination",
     "CreateDedicatedIpPool",
     "CreateEmailIdentity",
+    "CreateEmailIdentityPolicy",
     "CreateEmailTemplate",
     "CreateTenant",
     "CreateTenantResourceAssociation",
@@ -2853,6 +2855,7 @@
     "DeleteConfigurationSetEventDestination",
     "DeleteDedicatedIpPool",
     "DeleteEmailIdentity",
+    "DeleteEmailIdentityPolicy",
     "DeleteEmailTemplate",
     "DeleteTenant",
     "DeleteTenantResourceAssociation",
@@ -2861,6 +2864,7 @@
     "GetConfigurationSetEventDestinations",
     "GetDedicatedIpPool",
     "GetEmailIdentity",
+    "GetEmailIdentityPolicies",
     "GetEmailTemplate",
     "GetTenant",
     "ListConfigurationSets",
@@ -2887,6 +2891,7 @@
     "TagResource",
     "UntagResource",
     "UpdateConfigurationSetEventDestination",
+    "UpdateEmailIdentityPolicy",
     "UpdateEmailTemplate"
   ],
   "sns": [
