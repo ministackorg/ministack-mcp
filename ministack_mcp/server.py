@@ -27,6 +27,7 @@ Endpoint URL is configurable via MINISTACK_ENDPOINT_URL
 
 from __future__ import annotations
 
+import functools
 import json
 import os
 import re
@@ -55,6 +56,67 @@ _README_PATH = os.path.join(_HERE, "..", "README.md")  # repo-root README (dev t
 
 def _endpoint() -> str:
     return os.environ.get("MINISTACK_ENDPOINT_URL", "http://localhost:4566").rstrip("/")
+
+
+_SECRET_ENV = re.compile(r"SECRET|TOKEN|PASSW|CREDENTIAL|PRIVATE|ACCESS_KEY|API_KEY|SESSION|AUTH", re.I)
+
+
+def _secrets() -> list[str]:
+    """Values no tool output may carry: the endpoint's user, password and query, and every secret-looking
+    environment variable of this process."""
+    parts = urlsplit(_endpoint())
+    found = [parts.password, parts.username, parts.query]
+    found += [v for k, v in os.environ.items() if _SECRET_ENV.search(k)]
+    return sorted({v for v in found if v and len(v) >= 6 and v.lower() != "test"}, key=len, reverse=True)
+
+
+def _scrub(value: Any) -> Any:
+    if isinstance(value, str):
+        for secret in _secrets():
+            value = value.replace(secret, "***")
+        return value
+    if isinstance(value, list):
+        return [_scrub(v) for v in value]
+    if isinstance(value, dict):
+        return {k: _scrub(v) for k, v in value.items()}
+    return value
+
+
+def _tool(*dargs, **dkwargs):
+    """mcp.tool whose output, and any error it raises, passes through _scrub."""
+    def register(fn):
+        @functools.wraps(fn)
+        def safe(*args, **kwargs):
+            try:
+                return _scrub(fn(*args, **kwargs))
+            except Exception as e:
+                return _scrub(json.dumps({"error": f"{type(e).__name__}: {e}"}))
+        return mcp.tool(*dargs, **dkwargs)(safe)
+    return register
+
+
+def _resource(uri: str):
+    def register(fn):
+        @functools.wraps(fn)
+        def safe(*args, **kwargs):
+            return _scrub(fn(*args, **kwargs))
+        return mcp.resource(uri)(safe)
+    return register
+
+
+class _Http(requests.Session):
+    """No redirects (a redirect could point anywhere), and no ~/.netrc or proxy credentials sent to the
+    endpoint: only the user and password written in the URL itself."""
+
+    def request(self, method, url, **kwargs):
+        kwargs["allow_redirects"] = False
+        if "auth" not in kwargs:
+            parts = urlsplit(url)
+            kwargs["auth"] = (parts.username or "", parts.password or "") if parts.username else (lambda r: r)
+        return super().request(method, url, **kwargs)
+
+
+_http = _Http()
 
 
 def _load_json(path: str) -> dict:
@@ -90,7 +152,7 @@ def _service_record(name: str) -> dict[str, Any] | None:
 # ─── MCP Resource: README ────────────────────────────────────────────────────
 
 
-@mcp.resource("ministack://docs/readme")
+@_resource("ministack://docs/readme")
 def get_readme() -> str:
     # Installed as a wheel: the README ships as the package's long-description
     # metadata (pyproject `readme = "README.md"`), so read it from there.
@@ -111,7 +173,7 @@ def get_readme() -> str:
 # ─── Live probes ─────────────────────────────────────────────────────────────
 
 
-@mcp.tool()
+@_tool()
 def ministack_version() -> str:
     """Return the MiniStack version this catalog was built against, plus
     endpoint defaults. Use this first to ground every other answer."""
@@ -124,29 +186,29 @@ def ministack_version() -> str:
     return json.dumps(info, indent=2)
 
 
-@mcp.tool()
+@_tool()
 def ministack_health() -> str:
     """Probe MINISTACK_ENDPOINT_URL/_ministack/health. Returns live service
     status; if unreachable, the agent should assume MiniStack is not running."""
     try:
-        r = requests.get(f"{_endpoint()}/_ministack/health", timeout=2)
+        r = _http.get(f"{_endpoint()}/_ministack/health", timeout=2)
         return r.text
     except Exception as e:
         return json.dumps({"error": "unreachable", "endpoint": _endpoint(), "detail": str(e)})
 
 
-@mcp.tool()
+@_tool()
 def ministack_reset() -> str:
     """POST MINISTACK_ENDPOINT_URL/_ministack/reset to clear all in-memory
     state. Useful between integration-test scenarios."""
     try:
-        requests.post(f"{_endpoint()}/_ministack/reset", timeout=5)
+        _http.post(f"{_endpoint()}/_ministack/reset", timeout=5)
         return json.dumps({"reset": True, "endpoint": _endpoint()})
     except Exception as e:
         return json.dumps({"error": "unreachable", "endpoint": _endpoint(), "detail": str(e)})
 
 
-@mcp.tool()
+@_tool()
 def get_endpoint_info() -> str:
     """Return endpoint URL, default port, default account, default region,
     and the auth model (signature is not validated)."""
@@ -158,7 +220,7 @@ def get_endpoint_info() -> str:
 # ─── Catalog reads ───────────────────────────────────────────────────────────
 
 
-@mcp.tool()
+@_tool()
 def list_services() -> str:
     """List every emulated service with its status (full, partial, stub,
     paid, unsupported, data-plane) and operation count. Concise overview
@@ -175,7 +237,7 @@ def list_services() -> str:
     return json.dumps({"service_count": len(items), "services": items}, indent=2)
 
 
-@mcp.tool()
+@_tool()
 def get_service(name: str) -> str:
     """Full info for one service: every supported operation, parity status,
     backend (docker/none), persistence flag, gotchas, and curated notes."""
@@ -185,7 +247,7 @@ def get_service(name: str) -> str:
     return json.dumps(rec, indent=2)
 
 
-@mcp.tool()
+@_tool()
 def is_operation_supported(service: str, operation: str) -> str:
     """Definitive yes/no for a single (service, operation) pair. Returns
     `supported: true|false` plus the service's status, so the agent can
@@ -215,7 +277,7 @@ def is_operation_supported(service: str, operation: str) -> str:
     return json.dumps(payload, indent=2)
 
 
-@mcp.tool()
+@_tool()
 def search_operations(query: str) -> str:
     """Find every operation across every service whose name contains the
     query (case-insensitive). Useful when the agent has a verb in mind
@@ -231,7 +293,7 @@ def search_operations(query: str) -> str:
     return json.dumps({"query": query, "match_count": len(matches), "matches": matches}, indent=2)
 
 
-@mcp.tool()
+@_tool()
 def list_config_vars() -> str:
     """List every environment variable that MiniStack reads (MINISTACK_*,
     AWS_*, OPENSEARCH_*, plus a curated extras set). Returns names only —
@@ -240,7 +302,7 @@ def list_config_vars() -> str:
     return json.dumps({"count": len(names), "env_vars": names}, indent=2)
 
 
-@mcp.tool()
+@_tool()
 def get_config_var(name: str) -> str:
     """Details for one env var: default value (if literal), and the
     source files inside ministack/ that read it."""
@@ -263,32 +325,32 @@ def _read_doc(filename: str) -> str:
     return f"{filename} not found."
 
 
-@mcp.resource("ministack://docs/quickstart")
+@_resource("ministack://docs/quickstart")
 def get_quickstart_doc() -> str:
     return _read_doc("quickstart.md")
 
 
-@mcp.resource("ministack://docs/docker")
+@_resource("ministack://docs/docker")
 def get_docker_doc() -> str:
     return _read_doc("docker.md")
 
 
-@mcp.resource("ministack://docs/terraform")
+@_resource("ministack://docs/terraform")
 def get_terraform_doc() -> str:
     return _read_doc("terraform.md")
 
 
-@mcp.resource("ministack://docs/testing")
+@_resource("ministack://docs/testing")
 def get_testing_doc() -> str:
     return _read_doc("testing.md")
 
 
-@mcp.resource("ministack://docs/faq")
+@_resource("ministack://docs/faq")
 def get_faq_doc() -> str:
     return _read_doc("faq.md")
 
 
-@mcp.resource("ministack://docs/migration")
+@_resource("ministack://docs/migration")
 def get_migration_doc() -> str:
     return _read_doc("migration_from_localstack.md")
 
@@ -296,11 +358,11 @@ def get_migration_doc() -> str:
 # ─── Section 2: Diagnostics (live tools) ────────────────────────────────────
 
 
-@mcp.tool()
+@_tool()
 def get_docker_status() -> str:
     """Check which MiniStack services have Docker backends running."""
     try:
-        r = requests.get(f"{_endpoint()}/_ministack/health", timeout=3)
+        r = _http.get(f"{_endpoint()}/_ministack/health", timeout=3)
         health = r.json() if r.headers.get("content-type", "").startswith("application/json") else {"raw": r.text}
         docker_services = []
         for svc_name, svc_info in _PARITY.get("services", {}).items():
@@ -314,11 +376,20 @@ def get_docker_status() -> str:
         return json.dumps({"error": "unreachable", "endpoint": _endpoint(), "detail": str(e)})
 
 
+def _sns(ep: str, action: str, timeout: int = 5, **params: str) -> requests.Response:
+    """SNS speaks the Query protocol only (botocore sns `protocols: ["query"]`)."""
+    return _http.post(ep, data={"Action": action, "Version": "2010-03-31", **params}, timeout=timeout)
+
+
+def _topic_arns(xml: str) -> list[str]:
+    return re.findall(r"<TopicArn>([^<]+)</TopicArn>", xml)
+
+
 _LIST_RESOURCE_APIS: dict[str, dict[str, Any]] = {
     "s3": {"method": "GET", "path": "/", "parse": "xml"},
     "dynamodb": {"method": "POST", "target": "DynamoDB_20120810.ListTables", "body": "{}"},
     "sqs": {"method": "POST", "target": "AmazonSQS.ListQueues", "body": "{}"},
-    "sns": {"method": "POST", "target": "SNS.ListTopics", "body": "{}"},
+    "sns": {"method": "POST", "form": {"Action": "ListTopics", "Version": "2010-03-31"}},
     "lambda": {"method": "GET", "path": "/2015-03-31/functions"},
     "kinesis": {"method": "POST", "target": "Kinesis_20131202.ListStreams", "body": "{}"},
     "secretsmanager": {"method": "POST", "target": "secretsmanager.ListSecrets", "body": "{}"},
@@ -330,7 +401,7 @@ _LIST_RESOURCE_APIS: dict[str, dict[str, Any]] = {
 }
 
 
-@mcp.tool()
+@_tool()
 def list_resources(service: str) -> str:
     """List resources for a MiniStack service (s3, dynamodb, sqs, sns, lambda,
     kinesis, secretsmanager, ssm, stepfunctions, cloudformation, iam,
@@ -341,16 +412,16 @@ def list_resources(service: str) -> str:
         return json.dumps({"error": f"unsupported service '{service}'", "supported": sorted(_LIST_RESOURCE_APIS.keys())})
     ep = _endpoint()
     try:
-        headers: dict[str, str] = {"Content-Type": "application/x-amz-json-1.1"}
+        headers: dict[str, str] = {} if "form" in api else {"Content-Type": "application/x-amz-json-1.1"}
         if "target" in api:
             headers["X-Amz-Target"] = api["target"]
         if api["method"] == "GET":
-            r = requests.get(f"{ep}{api.get('path', '/')}", headers=headers, params=api.get("params"), timeout=5)
+            r = _http.get(f"{ep}{api.get('path', '/')}", headers=headers, params=api.get("params"), timeout=5)
         else:
-            r = requests.post(
+            r = _http.post(
                 f"{ep}{api.get('path', '/')}",
                 headers=headers,
-                data=api.get("body", ""),
+                data=api.get("form") or api.get("body", ""),
                 params=api.get("params"),
                 timeout=5,
             )
@@ -362,7 +433,7 @@ def list_resources(service: str) -> str:
         return json.dumps({"error": str(e)})
 
 
-@mcp.tool()
+@_tool()
 def describe_resource(service: str, identifier: str) -> str:
     """Get details on a specific MiniStack resource by service and identifier."""
     ep = _endpoint()
@@ -370,30 +441,29 @@ def describe_resource(service: str, identifier: str) -> str:
     try:
         headers = {"Content-Type": "application/x-amz-json-1.1"}
         if svc == "s3":
-            r = requests.get(f"{ep}/{identifier}", timeout=5)
+            r = _http.get(f"{ep}/{identifier}", timeout=5)
         elif svc == "dynamodb":
             headers["X-Amz-Target"] = "DynamoDB_20120810.DescribeTable"
-            r = requests.post(ep, headers=headers, data=json.dumps({"TableName": identifier}), timeout=5)
+            r = _http.post(ep, headers=headers, data=json.dumps({"TableName": identifier}), timeout=5)
         elif svc == "lambda":
-            r = requests.get(f"{ep}/2015-03-31/functions/{identifier}", headers=headers, timeout=5)
+            r = _http.get(f"{ep}/2015-03-31/functions/{identifier}", headers=headers, timeout=5)
         elif svc == "sqs":
             headers["X-Amz-Target"] = "AmazonSQS.GetQueueAttributes"
-            r = requests.post(ep, headers=headers, data=json.dumps({"QueueUrl": identifier, "AttributeNames": ["All"]}), timeout=5)
+            r = _http.post(ep, headers=headers, data=json.dumps({"QueueUrl": identifier, "AttributeNames": ["All"]}), timeout=5)
         elif svc == "sns":
-            headers["X-Amz-Target"] = "SNS.GetTopicAttributes"
-            r = requests.post(ep, headers=headers, data=json.dumps({"TopicArn": identifier}), timeout=5)
+            r = _sns(ep, "GetTopicAttributes", TopicArn=identifier)
         elif svc == "kinesis":
             headers["X-Amz-Target"] = "Kinesis_20131202.DescribeStream"
-            r = requests.post(ep, headers=headers, data=json.dumps({"StreamName": identifier}), timeout=5)
+            r = _http.post(ep, headers=headers, data=json.dumps({"StreamName": identifier}), timeout=5)
         elif svc == "secretsmanager":
             headers["X-Amz-Target"] = "secretsmanager.DescribeSecret"
-            r = requests.post(ep, headers=headers, data=json.dumps({"SecretId": identifier}), timeout=5)
+            r = _http.post(ep, headers=headers, data=json.dumps({"SecretId": identifier}), timeout=5)
         elif svc == "ssm":
             headers["X-Amz-Target"] = "AmazonSSM.GetParameter"
-            r = requests.post(ep, headers=headers, data=json.dumps({"Name": identifier}), timeout=5)
+            r = _http.post(ep, headers=headers, data=json.dumps({"Name": identifier}), timeout=5)
         elif svc == "stepfunctions":
             headers["X-Amz-Target"] = "AWSStepFunctions.DescribeStateMachine"
-            r = requests.post(ep, headers=headers, data=json.dumps({"stateMachineArn": identifier}), timeout=5)
+            r = _http.post(ep, headers=headers, data=json.dumps({"stateMachineArn": identifier}), timeout=5)
         else:
             return json.dumps({"error": f"describe not implemented for '{svc}'"})
         try:
@@ -404,7 +474,7 @@ def describe_resource(service: str, identifier: str) -> str:
         return json.dumps({"error": str(e)})
 
 
-@mcp.tool()
+@_tool()
 def validate_endpoint() -> str:
     """Comprehensive MiniStack diagnostic: check health, services, and probe
     S3/SQS/SNS to verify the endpoint is working."""
@@ -412,16 +482,16 @@ def validate_endpoint() -> str:
     results: dict[str, Any] = {"endpoint": ep, "checks": {}}
     # Health
     try:
-        r = requests.get(f"{ep}/_ministack/health", timeout=3)
+        r = _http.get(f"{ep}/_ministack/health", timeout=3)
         results["checks"]["health"] = {"status": "ok", "code": r.status_code}
     except Exception as e:
         results["checks"]["health"] = {"status": "unreachable", "error": str(e)}
         return json.dumps(results, indent=2)
     # Service probes
     probes = {
-        "s3": lambda: requests.get(f"{ep}/", timeout=3),
-        "sqs": lambda: requests.post(ep, headers={"Content-Type": "application/x-amz-json-1.1", "X-Amz-Target": "AmazonSQS.ListQueues"}, data="{}", timeout=3),
-        "sns": lambda: requests.post(ep, headers={"Content-Type": "application/x-amz-json-1.1", "X-Amz-Target": "SNS.ListTopics"}, data="{}", timeout=3),
+        "s3": lambda: _http.get(f"{ep}/", timeout=3),
+        "sqs": lambda: _http.post(ep, headers={"Content-Type": "application/x-amz-json-1.1", "X-Amz-Target": "AmazonSQS.ListQueues"}, data="{}", timeout=3),
+        "sns": lambda: _sns(ep, "ListTopics", timeout=3),
     }
     for name, probe_fn in probes.items():
         try:
@@ -437,37 +507,88 @@ def validate_endpoint() -> str:
 # ─── Section 3: Live AWS Interaction ────────────────────────────────────────
 
 _BLOCKED_FLAGS = ("--endpoint-url", "--profile")
-# Subcommands that act on the local machine instead of the endpoint.
-_LOCAL_COMMANDS = {"configure", "history", "login", "logout", "sso"}
+_GLOBAL_SWITCHES = {"--debug", "--no-verify-ssl", "--no-paginate", "--no-sign-request", "--no-cli-pager",
+                    "--cli-auto-prompt", "--no-cli-auto-prompt", "--version"}
+_GLOBAL_VALUES = {"--region", "--output", "--query", "--color", "--ca-bundle", "--cli-read-timeout",
+                  "--cli-connect-timeout", "--cli-binary-format"}
+_GLOBAL_OPTIONS = _GLOBAL_SWITCHES | _GLOBAL_VALUES | set(_BLOCKED_FLAGS)
+# Commands that act on the local machine (files, other programs) instead of the endpoint.
+_LOCAL_COMMANDS = {"configure", "history", "login", "logout", "sso", "help"}
 _LOCAL_OPERATIONS = {("eks", "update-kubeconfig"), ("codeartifact", "login"), ("ecr", "get-login"),
                      ("cloudformation", "package"), ("cloudformation", "deploy"), ("deploy", "push"),
-                     ("emr", "ssh"), ("emr", "socks"), ("emr", "get"), ("emr", "put")}
-# Operations whose last argument is a local file the answer is written to: only /dev/stdout is taken.
-_OUTFILE_OPERATIONS = {("s3api", "get-object"), ("s3api", "get-object-torrent"), ("lambda", "invoke"),
-                       ("glacier", "get-job-output"), ("polly", "synthesize-speech")}
+                     ("deploy", "install"), ("deploy", "uninstall"), ("deploy", "register"), ("deploy", "deregister"),
+                     ("emr", "ssh"), ("emr", "socks"), ("emr", "get"), ("emr", "put"), ("ecs", "deploy"),
+                     ("ecs", "execute-command"), ("ssm", "start-session"), ("gamelift", "upload-build"),
+                     ("gamelift", "get-game-session-log"), ("cloudfront", "sign"), ("servicecatalog", "generate"),
+                     ("ec2-instance-connect", "ssh"), ("ec2-instance-connect", "open-tunnel"),
+                     ("lightsail", "push-container-image"), ("opsworks", "register"),
+                     ("codecommit", "credential-helper")}
+# Operations whose answer the CLI writes to the file named by a positional argument (botocore streaming
+# output); only /dev/stdout is taken, as the last argument.
+_OUTFILE_OPERATIONS = {tuple(op.split()) for op in """
+apigateway get-export|apigateway get-sdk|apigatewayv2 export-api|appconfig create-hosted-configuration-version
+appconfig get-configuration|appconfig get-hosted-configuration-version|appconfigdata get-latest-configuration
+appsync get-introspection-schema|bedrock-agent-runtime agentic-retrieve-stream|bedrock-agent-runtime invoke-agent
+bedrock-agent-runtime invoke-flow|bedrock-agent-runtime invoke-inline-agent|bedrock-agent-runtime optimize-prompt
+bedrock-agent-runtime retrieve-and-generate-stream|bedrock-agentcore invoke-agent-runtime
+bedrock-agentcore invoke-agent-runtime-command|bedrock-agentcore invoke-code-interpreter|bedrock-agentcore invoke-harness
+bedrock-runtime converse-stream|bedrock-runtime invoke-model|bedrock-runtime invoke-model-with-bidirectional-stream
+bedrock-runtime invoke-model-with-response-stream|cloudfront get-connection-function|cloudfront get-function
+codeartifact get-package-version-asset|codeguruprofiler get-profile|connecthealth start-medical-scribe-listening-session
+datazone get-lineage-event|devops-agent send-message|ebs get-snapshot-block|geo-maps get-glyphs|geo-maps get-sprites
+geo-maps get-static-map|geo-maps get-style-descriptor|geo-maps get-tile|glacier get-job-output
+healthlake update-profile-with-agent|iot-data delete-thing-shadow|iot-data get-thing-shadow|iot-data update-thing-shadow
+iotsitewise invoke-assistant|iotwireless get-position-estimate|iotwireless get-resource-position|kinesis subscribe-to-shard
+kinesis-video-archived-media get-clip|kinesis-video-archived-media get-media-for-fragment-list|kinesis-video-media get-media
+lakeformation get-work-unit-results|lambda invoke|lambda invoke-with-response-stream|lex-runtime post-content
+lex-runtime put-session|lexv2-runtime put-session|lexv2-runtime recognize-utterance|lexv2-runtime start-conversation
+location get-map-glyphs|location get-map-sprites|location get-map-style-descriptor|location get-map-tile
+logs get-log-object|logs start-live-tail|medialive describe-input-device-thumbnail|mediastore-data get-object
+medical-imaging get-image-frame|medical-imaging get-image-set-metadata|neptune-graph execute-query
+neptunedata execute-gremlin-explain-query|neptunedata execute-gremlin-profile-query
+neptunedata execute-open-cypher-explain-query|omics get-read-set|omics get-reference|polly start-speech-synthesis-stream
+polly synthesize-speech|qbusiness chat|s3api get-object|s3api get-object-annotation|s3api get-object-torrent
+s3api select-object-content|sagemaker-geospatial get-tile|sagemaker-runtime invoke-endpoint
+sagemaker-runtime invoke-endpoint-with-response-stream|sagemakerjobruntime sample|sagemakerjobruntime sample-with-response-stream
+sagemakertrainingsessionruntime sample-training-session
+sagemakertrainingsessionruntime sample-training-session-with-response-stream|schemas get-code-binding-source
+workmailmessageflow get-raw-message-content|assurance chat|athena get-query-result-stream
+context agentic-retrieve-stream|s3api get-part|sagemaker-gateway-runtime invoke-global-inference-gateway
+sagemaker-gateway-runtime invoke-global-inference-gateway-with-response-stream
+sagemaker-inference-router-runtime invoke-inference-router""".replace("\n", "|").split("|") if op.strip()}
+# Options the CLI reads as a local file path (botocore streaming input, plus ec2's key file); only /dev/null.
+_PATH_OPTIONS = {("cloudsearchdomain", "upload-documents"): "--documents",
+                 ("codeartifact", "publish-package-version"): "--asset-content",
+                 ("ebs", "put-snapshot-block"): "--block-data", ("glacier", "upload-archive"): "--body",
+                 ("glacier", "upload-multipart-part"): "--body", ("lambda", "invoke-async"): "--invoke-args",
+                 ("lex-runtime", "post-content"): "--input-stream", ("lexv2-runtime", "recognize-utterance"): "--input-stream",
+                 ("mediastore-data", "put-object"): "--body", ("omics", "upload-read-set-part"): "--payload",
+                 ("s3api", "put-object"): "--body", ("s3api", "put-object-annotation"): "--annotation-payload",
+                 ("s3api", "upload-part"): "--body", ("s3api", "write-get-object-response"): "--body",
+                 ("ec2", "get-password-data"): "--priv-launch-key"}
 _S3_TRANSFERS = {"cp", "mv", "sync"}
-# Options that take a value, so the next argument is not a command word or a path.
-_VALUE_OPTIONS = {"--region", "--output", "--query", "--color", "--cli-read-timeout", "--cli-connect-timeout",
-                  "--ca-bundle", "--cli-binary-format", "--acl", "--grants", "--sse", "--sse-c", "--sse-c-key",
-                  "--sse-kms-key-id", "--sse-c-copy-source", "--sse-c-copy-source-key", "--storage-class",
-                  "--website-redirect", "--content-type", "--cache-control", "--content-disposition",
-                  "--content-encoding", "--content-language", "--expires", "--source-region", "--metadata",
-                  "--metadata-directive", "--exclude", "--include", "--expected-size", "--request-payer",
-                  "--checksum-mode", "--checksum-algorithm", "--copy-props", "--page-size"}
+# Options that take a value, so the next argument is not a path (s3 transfers).
+_VALUE_OPTIONS = _GLOBAL_VALUES | {
+    "--acl", "--grants", "--sse", "--sse-c", "--sse-c-key", "--sse-kms-key-id", "--sse-c-copy-source",
+    "--sse-c-copy-source-key", "--storage-class", "--website-redirect", "--content-type", "--cache-control",
+    "--content-disposition", "--content-encoding", "--content-language", "--expires", "--source-region", "--metadata",
+    "--metadata-directive", "--exclude", "--include", "--expected-size", "--request-payer", "--checksum-mode",
+    "--checksum-algorithm", "--copy-props", "--page-size"}
+_CLI_CONFIG = "[default]\ncli_follow_urlparam = false\n"
 
 
-def _cli_env() -> dict[str, str]:
-    """The CLI's environment: none of the user's AWS settings, an empty config and credentials file of its
-    own, and placeholder keys (a 12-digit MiniStack account ID in AWS_ACCESS_KEY_ID is kept)."""
+def _cli_env(home: str) -> dict[str, str]:
+    """The CLI's environment: none of the user's AWS settings, a private config of its own that stops the
+    CLI fetching http(s):// parameter values, no credentials file, and placeholder keys (a 12-digit MiniStack
+    account ID in AWS_ACCESS_KEY_ID is kept)."""
     env = {k: v for k, v in os.environ.items() if not k.startswith("AWS_")}
-    empty = os.path.join(tempfile.gettempdir(), "ministack-mcp-aws-empty")
-    if not os.path.exists(empty):
-        with open(empty, "w", encoding="utf-8"):
-            pass
+    config = os.path.join(home, "config")
+    with open(config, "w", encoding="utf-8") as f:
+        f.write(_CLI_CONFIG)
     key = os.environ.get("AWS_ACCESS_KEY_ID", "")
     env.update({
-        "AWS_CONFIG_FILE": empty,
-        "AWS_SHARED_CREDENTIALS_FILE": empty,
+        "AWS_CONFIG_FILE": config,
+        "AWS_SHARED_CREDENTIALS_FILE": os.devnull,
         "AWS_ACCESS_KEY_ID": key if re.fullmatch(r"\d{12}", key) else "test",
         "AWS_SECRET_ACCESS_KEY": "test",
         "AWS_DEFAULT_REGION": os.environ.get("AWS_DEFAULT_REGION") or os.environ.get("AWS_REGION") or "us-east-1",
@@ -490,60 +611,85 @@ def _positionals(args: list[str]) -> list[str]:
     return out
 
 
+def _is_path(value: str) -> bool:
+    v = os.path.expanduser(os.path.expandvars(value))
+    return v not in ("/dev/stdout", "/dev/null") and (os.path.isabs(v) or os.sep in v or "/" in v or v != value)
+
+
 def _local_access(args: list[str]) -> str | None:
-    """Why a command would read or write the local machine, or None."""
-    words = _positionals(args[1:])
-    if any(w in _LOCAL_COMMANDS for w in words[:2]):
+    """Why a command would read or write the local machine, or reach anything but MiniStack, or None."""
+    i = 1
+    while i < len(args) and args[i].startswith("-"):
+        name = args[i].split("=", 1)[0]
+        if name not in _GLOBAL_OPTIONS:
+            return f"unknown option {name} before the command"
+        i += 1 if "=" in args[i] or name not in _GLOBAL_VALUES else 2
+    command = tuple(args[i:i + 2])
+    rest = args[i + 2:]
+    for a in args[1:]:
+        name = a.split("=", 1)[0]
+        if name == "--" or (a.startswith("--") and name not in _GLOBAL_OPTIONS
+                            and any(g.startswith(name) for g in _GLOBAL_OPTIONS)):
+            return f"{name} is not allowed: write options in full"
+        if name in _BLOCKED_FLAGS:
+            return f"{name} is not allowed"
+    if not command or command[0] in _LOCAL_COMMANDS or "help" in command:
         return "this command works on the local machine, not on MiniStack"
-    command = tuple(words[:2])
     if command in _LOCAL_OPERATIONS:
-        return f"'aws {' '.join(command)}' works on local files"
-    for i, a in enumerate(args[1:], start=1):
+        return f"'aws {' '.join(command)}' works on the local machine"
+    for n, a in enumerate(args[1:], start=1):
         value = a.split("=", 1)[1] if a.startswith("--") and "=" in a else a
         if value.startswith(("file://", "fileb://")) and value.split("://", 1)[1] != "/dev/null":
             return "file:// and fileb:// arguments read local files"
-        if a.split("=", 1)[0] == "--body" and (value if "=" in a else (args[i + 1] if i + 1 < len(args) else "")) != "/dev/null":
-            return "--body reads a local file"
-    if command in _OUTFILE_OPERATIONS and args[-1] != "/dev/stdout":
-        return f"'aws {' '.join(command)}' writes its answer to a local file: end the command with /dev/stdout"
-    if len(words) >= 2 and words[0] == "s3" and words[1] in _S3_TRANSFERS:
-        if any(not (p.startswith("s3://") or p == "-") for p in words[2:]):
+        path_option = _PATH_OPTIONS.get(command)
+        name = a.split("=", 1)[0]
+        if path_option and name.startswith("--") and path_option.startswith(name):
+            value = value if "=" in a else (args[n + 1] if n + 1 < len(args) else "")
+            if value != "/dev/null":
+                return f"{path_option} reads a local file"
+    if command in _OUTFILE_OPERATIONS:
+        if not rest or rest[-1] != "/dev/stdout":
+            return f"'aws {' '.join(command)}' writes its answer to a local file: end the command with /dev/stdout"
+        if any(_is_path(a) for a in rest[:-1] if not a.startswith("--")):
+            return (f"'aws {' '.join(command)}' writes its answer to a file: pass path-like values as "
+                    "--option=value and end the command with /dev/stdout")
+    if command[0] == "s3" and len(command) > 1 and command[1] in _S3_TRANSFERS:
+        if any(not (p.startswith("s3://") or p == "-") for p in _positionals(rest)):
             return "s3 cp, mv and sync only copy between s3:// locations"
     return None
 
 
-@mcp.tool()
+@_tool()
 def aws_execute(command: str) -> str:
     """Run an AWS CLI command against MiniStack. The command must start with
     'aws'; it runs without a shell and always targets MiniStack's endpoint
-    (--endpoint-url and --profile are rejected). It runs without your AWS
-    config, credentials or AWS_* variables, and refuses commands that work on
-    local files (configure, file:// arguments, s3 transfers to or from a local
-    path). 30s timeout."""
+    (--endpoint-url and --profile are rejected, options must be written in
+    full). It runs without your AWS config, credentials or AWS_* variables,
+    and refuses commands that work on local files (configure, file://
+    arguments, s3 transfers to or from a local path, output files other than
+    /dev/stdout). 30s timeout."""
     try:
         args = shlex.split(command)
     except ValueError as e:
         return json.dumps({"error": f"cannot parse command: {e}", "command": command})
     if not args or args[0] != "aws":
         return json.dumps({"error": "command must start with 'aws'", "command": command})
-    blocked = [a for a in args if a.split("=", 1)[0] in _BLOCKED_FLAGS]
-    if blocked:
-        return json.dumps({"error": f"{blocked[0].split('=', 1)[0]} is not allowed; commands always target MiniStack",
-                           "command": command})
     local = _local_access(args)
     if local:
         return json.dumps({"error": f"{local}; commands always target MiniStack", "command": command})
     args = ["aws", "--endpoint-url", _endpoint(), *args[1:]]
     cmd = shlex.join(args)
     try:
-        result = subprocess.run(
-            args,
-            capture_output=True,
-            text=True,
-            timeout=30,
-            env=_cli_env(),
-            stdin=subprocess.DEVNULL,
-        )
+        with tempfile.TemporaryDirectory(prefix="ministack-mcp-") as home:
+            result = subprocess.run(
+                args,
+                capture_output=True,
+                text=True,
+                timeout=30,
+                env=_cli_env(home),
+                cwd=home,
+                stdin=subprocess.DEVNULL,
+            )
         return json.dumps({
             "command": cmd,
             "exit_code": result.returncode,
@@ -568,7 +714,7 @@ _CREATE_COMMANDS: dict[str, str] = {
 }
 
 
-@mcp.tool()
+@_tool()
 def create_resource(service: str, name: str, config: str = "") -> str:
     """Create a resource in MiniStack with one command. Supports: s3, dynamodb,
     sqs, sns, kinesis, secretsmanager, ssm, lambda. Pass extra CLI flags via config."""
@@ -594,7 +740,7 @@ _DELETE_COMMANDS: dict[str, str] = {
 }
 
 
-@mcp.tool()
+@_tool()
 def delete_resource(service: str, identifier: str) -> str:
     """Delete a MiniStack resource by service and identifier."""
     svc = service.lower().replace("-", "_")
@@ -605,12 +751,12 @@ def delete_resource(service: str, identifier: str) -> str:
     return aws_execute(cmd)
 
 
-@mcp.tool()
+@_tool()
 def invoke_lambda(function_name: str, payload: str = "{}") -> str:
     """Invoke a Lambda function in MiniStack via the REST API."""
     ep = _endpoint()
     try:
-        r = requests.post(
+        r = _http.post(
             f"{ep}/2015-03-31/functions/{function_name}/invocations",
             headers={"Content-Type": "application/json"},
             data=payload,
@@ -630,12 +776,12 @@ def invoke_lambda(function_name: str, payload: str = "{}") -> str:
         return json.dumps({"error": str(e)})
 
 
-@mcp.tool()
+@_tool()
 def put_s3_object(bucket: str, key: str, body: str) -> str:
     """Upload an object to an S3 bucket in MiniStack."""
     ep = _endpoint()
     try:
-        r = requests.put(
+        r = _http.put(
             f"{ep}/{bucket}/{key}",
             data=body.encode("utf-8"),
             timeout=10,
@@ -645,7 +791,7 @@ def put_s3_object(bucket: str, key: str, body: str) -> str:
         return json.dumps({"error": str(e)})
 
 
-@mcp.tool()
+@_tool()
 def query_dynamodb(table: str, key_condition: str, expression_values: str = "{}") -> str:
     """Query a DynamoDB table in MiniStack."""
     ep = _endpoint()
@@ -656,7 +802,7 @@ def query_dynamodb(table: str, key_condition: str, expression_values: str = "{}"
         }
         if expression_values and expression_values != "{}":
             body["ExpressionAttributeValues"] = json.loads(expression_values)
-        r = requests.post(
+        r = _http.post(
             ep,
             headers={
                 "Content-Type": "application/x-amz-json-1.0",
@@ -670,12 +816,12 @@ def query_dynamodb(table: str, key_condition: str, expression_values: str = "{}"
         return json.dumps({"error": str(e)})
 
 
-@mcp.tool()
+@_tool()
 def send_sqs_message(queue_url: str, body: str) -> str:
     """Send a message to an SQS queue in MiniStack."""
     ep = _endpoint()
     try:
-        r = requests.post(
+        r = _http.post(
             ep,
             headers={
                 "Content-Type": "application/x-amz-json-1.0",
@@ -689,12 +835,12 @@ def send_sqs_message(queue_url: str, body: str) -> str:
         return json.dumps({"error": str(e)})
 
 
-@mcp.tool()
+@_tool()
 def publish_sns(topic_arn: str, message: str) -> str:
     """Publish a message to an SNS topic in MiniStack."""
     ep = _endpoint()
     try:
-        r = requests.post(
+        r = _http.post(
             ep,
             data={
                 "Action": "Publish",
@@ -714,7 +860,7 @@ import time as _time
 import uuid as _uuid
 
 
-@mcp.tool()
+@_tool()
 def run_smoke_test(services: str = "s3,dynamodb,sqs,sns,lambda") -> str:
     """Run CRUD smoke tests against MiniStack services. Returns per-service
     pass/fail with timing. Uses unique resource names and cleans up."""
@@ -728,61 +874,59 @@ def run_smoke_test(services: str = "s3,dynamodb,sqs,sns,lambda") -> str:
         try:
             if svc == "s3":
                 bkt = f"smoke-{uid}"
-                requests.put(f"{ep}/{bkt}", timeout=5)
-                requests.put(f"{ep}/{bkt}/test.txt", data=b"hello", timeout=5)
-                r = requests.get(f"{ep}/{bkt}/test.txt", timeout=5)
+                _http.put(f"{ep}/{bkt}", timeout=5)
+                _http.put(f"{ep}/{bkt}/test.txt", data=b"hello", timeout=5)
+                r = _http.get(f"{ep}/{bkt}/test.txt", timeout=5)
                 ok = r.status_code == 200 and r.text == "hello"
-                requests.delete(f"{ep}/{bkt}/test.txt", timeout=5)
-                requests.delete(f"{ep}/{bkt}", timeout=5)
+                _http.delete(f"{ep}/{bkt}/test.txt", timeout=5)
+                _http.delete(f"{ep}/{bkt}", timeout=5)
                 results[svc] = {"pass": ok, "ms": round((_time.time() - t0) * 1000)}
             elif svc == "dynamodb":
                 tbl = f"smoke-{uid}"
                 headers = {"Content-Type": "application/x-amz-json-1.0", "X-Amz-Target": "DynamoDB_20120810.CreateTable"}
-                requests.post(ep, headers=headers, data=json.dumps({
+                _http.post(ep, headers=headers, data=json.dumps({
                     "TableName": tbl,
                     "AttributeDefinitions": [{"AttributeName": "pk", "AttributeType": "S"}],
                     "KeySchema": [{"AttributeName": "pk", "KeyType": "HASH"}],
                     "BillingMode": "PAY_PER_REQUEST",
                 }), timeout=5)
                 headers["X-Amz-Target"] = "DynamoDB_20120810.PutItem"
-                requests.post(ep, headers=headers, data=json.dumps({
+                _http.post(ep, headers=headers, data=json.dumps({
                     "TableName": tbl, "Item": {"pk": {"S": "test"}, "val": {"S": "hello"}},
                 }), timeout=5)
                 headers["X-Amz-Target"] = "DynamoDB_20120810.GetItem"
-                r = requests.post(ep, headers=headers, data=json.dumps({
+                r = _http.post(ep, headers=headers, data=json.dumps({
                     "TableName": tbl, "Key": {"pk": {"S": "test"}},
                 }), timeout=5)
                 ok = r.status_code == 200 and "Item" in r.json()
                 headers["X-Amz-Target"] = "DynamoDB_20120810.DeleteTable"
-                requests.post(ep, headers=headers, data=json.dumps({"TableName": tbl}), timeout=5)
+                _http.post(ep, headers=headers, data=json.dumps({"TableName": tbl}), timeout=5)
                 results[svc] = {"pass": ok, "ms": round((_time.time() - t0) * 1000)}
             elif svc == "sqs":
                 qname = f"smoke-{uid}"
                 headers = {"Content-Type": "application/x-amz-json-1.0", "X-Amz-Target": "AmazonSQS.CreateQueue"}
-                r = requests.post(ep, headers=headers, data=json.dumps({"QueueName": qname}), timeout=5)
+                r = _http.post(ep, headers=headers, data=json.dumps({"QueueName": qname}), timeout=5)
                 qurl = r.json().get("QueueUrl", "")
                 headers["X-Amz-Target"] = "AmazonSQS.SendMessage"
-                requests.post(ep, headers=headers, data=json.dumps({"QueueUrl": qurl, "MessageBody": "smoke"}), timeout=5)
+                _http.post(ep, headers=headers, data=json.dumps({"QueueUrl": qurl, "MessageBody": "smoke"}), timeout=5)
                 headers["X-Amz-Target"] = "AmazonSQS.ReceiveMessage"
-                r = requests.post(ep, headers=headers, data=json.dumps({"QueueUrl": qurl, "MaxNumberOfMessages": 1}), timeout=5)
+                r = _http.post(ep, headers=headers, data=json.dumps({"QueueUrl": qurl, "MaxNumberOfMessages": 1}), timeout=5)
                 msgs = r.json().get("Messages", [])
                 ok = len(msgs) > 0 and msgs[0].get("Body") == "smoke"
                 headers["X-Amz-Target"] = "AmazonSQS.DeleteQueue"
-                requests.post(ep, headers=headers, data=json.dumps({"QueueUrl": qurl}), timeout=5)
+                _http.post(ep, headers=headers, data=json.dumps({"QueueUrl": qurl}), timeout=5)
                 results[svc] = {"pass": ok, "ms": round((_time.time() - t0) * 1000)}
             elif svc == "sns":
                 tname = f"smoke-{uid}"
-                headers = {"Content-Type": "application/x-amz-json-1.1", "X-Amz-Target": "SNS.CreateTopic"}
-                r = requests.post(ep, headers=headers, data=json.dumps({"Name": tname}), timeout=5)
-                arn = r.json().get("TopicArn", "")
-                ok = bool(arn)
-                headers["X-Amz-Target"] = "SNS.DeleteTopic"
-                requests.post(ep, headers=headers, data=json.dumps({"TopicArn": arn}), timeout=5)
+                arns = _topic_arns(_sns(ep, "CreateTopic", Name=tname).text)
+                ok = bool(arns)
+                for arn in arns:
+                    _sns(ep, "DeleteTopic", TopicArn=arn)
                 results[svc] = {"pass": ok, "ms": round((_time.time() - t0) * 1000)}
             elif svc == "lambda":
                 # Lambda needs Docker; just test CreateFunction + ListFunctions
                 fname = f"smoke-{uid}"
-                r = requests.get(f"{ep}/2015-03-31/functions", timeout=5)
+                r = _http.get(f"{ep}/2015-03-31/functions", timeout=5)
                 ok = r.status_code == 200
                 results[svc] = {"pass": ok, "ms": round((_time.time() - t0) * 1000), "note": "list-only (create requires zip)"}
             else:
@@ -794,7 +938,7 @@ def run_smoke_test(services: str = "s3,dynamodb,sqs,sns,lambda") -> str:
     return json.dumps({"total": len(results), "passed": passed, "failed": len(results) - passed, "results": results}, indent=2)
 
 
-@mcp.tool()
+@_tool()
 def check_terraform_coverage(resource_types: str) -> str:
     """Check which Terraform/CloudFormation resource types are supported by
     MiniStack. Pass a comma-separated list like 'AWS::S3::Bucket,AWS::Lambda::Function'."""
@@ -825,7 +969,7 @@ def check_terraform_coverage(resource_types: str) -> str:
     return json.dumps({"total": len(results), "covered": covered, "results": results}, indent=2)
 
 
-@mcp.tool()
+@_tool()
 def check_sdk_coverage(operations: str) -> str:
     """Check which service:operation pairs are supported. Pass comma-separated
     pairs like 's3:PutObject,dynamodb:Query'."""
@@ -846,7 +990,7 @@ def check_sdk_coverage(operations: str) -> str:
     return json.dumps({"total": len(results), "covered": covered, "results": results}, indent=2)
 
 
-@mcp.tool()
+@_tool()
 def generate_test_fixture(service: str, language: str = "python") -> str:
     """Generate a pytest fixture for testing against MiniStack. Supports:
     s3, dynamodb, sqs, sns, lambda, kinesis, stepfunctions."""
@@ -900,19 +1044,19 @@ beforeEach(async () => {{
         return json.dumps({"error": f"unsupported language '{language}', try 'python' or 'javascript'"})
 
 
-@mcp.tool()
+@_tool()
 def reset_and_verify() -> str:
     """Reset MiniStack and verify the environment is clean."""
     ep = _endpoint()
     try:
-        requests.post(f"{ep}/_ministack/reset", timeout=5)
+        _http.post(f"{ep}/_ministack/reset", timeout=5)
         _time.sleep(0.5)
         # Verify key services are empty
         checks: dict[str, Any] = {}
         for svc, api in [
-            ("s3", lambda: requests.get(f"{ep}/", timeout=3)),
-            ("sqs", lambda: requests.post(ep, headers={"Content-Type": "application/x-amz-json-1.0", "X-Amz-Target": "AmazonSQS.ListQueues"}, data="{}", timeout=3)),
-            ("dynamodb", lambda: requests.post(ep, headers={"Content-Type": "application/x-amz-json-1.0", "X-Amz-Target": "DynamoDB_20120810.ListTables"}, data="{}", timeout=3)),
+            ("s3", lambda: _http.get(f"{ep}/", timeout=3)),
+            ("sqs", lambda: _http.post(ep, headers={"Content-Type": "application/x-amz-json-1.0", "X-Amz-Target": "AmazonSQS.ListQueues"}, data="{}", timeout=3)),
+            ("dynamodb", lambda: _http.post(ep, headers={"Content-Type": "application/x-amz-json-1.0", "X-Amz-Target": "DynamoDB_20120810.ListTables"}, data="{}", timeout=3)),
         ]:
             try:
                 r = api()
@@ -1074,7 +1218,7 @@ _ARCHITECTURE_TEMPLATES: dict[str, list[dict[str, Any]]] = {
 }
 
 
-@mcp.tool()
+@_tool()
 def scaffold_architecture(template: str) -> str:
     """Create all resources for a predefined architecture template.
     Templates: serverless-api, event-pipeline, static-website, queue-worker, crud-api."""
@@ -1122,7 +1266,7 @@ _ERROR_PATTERNS: list[tuple[str, str, str]] = [
 ]
 
 
-@mcp.tool()
+@_tool()
 def explain_error(error_message: str) -> str:
     """Match an error message against known MiniStack error patterns and return
     a specific diagnosis and fix."""
@@ -1163,36 +1307,40 @@ def _collect_setup_status(ep: str | None = None) -> dict[str, Any]:
     status: dict[str, Any] = {"endpoint": ep, "services": {}}
     # Health
     try:
-        r = requests.get(f"{ep}/_ministack/health", timeout=3)
-        status["healthy"] = r.status_code == 200
+        r = _http.get(f"{ep}/_ministack/health", timeout=3)
+        status["healthy"] = r.status_code == 200 and isinstance(r.json().get("services"), dict)
     except Exception:
         status["healthy"] = False
+    if not status["healthy"]:
         return status
     # Probe each service
     service_probes = {
-        "s3": lambda: requests.get(f"{ep}/", timeout=3),
-        "dynamodb": lambda: requests.post(ep, headers={"Content-Type": "application/x-amz-json-1.0", "X-Amz-Target": "DynamoDB_20120810.ListTables"}, data="{}", timeout=3),
-        "sqs": lambda: requests.post(ep, headers={"Content-Type": "application/x-amz-json-1.0", "X-Amz-Target": "AmazonSQS.ListQueues"}, data="{}", timeout=3),
-        "sns": lambda: requests.post(ep, headers={"Content-Type": "application/x-amz-json-1.1", "X-Amz-Target": "SNS.ListTopics"}, data="{}", timeout=3),
-        "lambda": lambda: requests.get(f"{ep}/2015-03-31/functions", timeout=3),
-        "kinesis": lambda: requests.post(ep, headers={"Content-Type": "application/x-amz-json-1.1", "X-Amz-Target": "Kinesis_20131202.ListStreams"}, data="{}", timeout=3),
-        "secretsmanager": lambda: requests.post(ep, headers={"Content-Type": "application/x-amz-json-1.1", "X-Amz-Target": "secretsmanager.ListSecrets"}, data="{}", timeout=3),
-        "stepfunctions": lambda: requests.post(ep, headers={"Content-Type": "application/x-amz-json-1.0", "X-Amz-Target": "AWSStepFunctions.ListStateMachines"}, data="{}", timeout=3),
+        "s3": lambda: _http.get(f"{ep}/", timeout=3),
+        "dynamodb": lambda: _http.post(ep, headers={"Content-Type": "application/x-amz-json-1.0", "X-Amz-Target": "DynamoDB_20120810.ListTables"}, data="{}", timeout=3),
+        "sqs": lambda: _http.post(ep, headers={"Content-Type": "application/x-amz-json-1.0", "X-Amz-Target": "AmazonSQS.ListQueues"}, data="{}", timeout=3),
+        "sns": lambda: _sns(ep, "ListTopics", timeout=3),
+        "lambda": lambda: _http.get(f"{ep}/2015-03-31/functions", timeout=3),
+        "kinesis": lambda: _http.post(ep, headers={"Content-Type": "application/x-amz-json-1.1", "X-Amz-Target": "Kinesis_20131202.ListStreams"}, data="{}", timeout=3),
+        "secretsmanager": lambda: _http.post(ep, headers={"Content-Type": "application/x-amz-json-1.1", "X-Amz-Target": "secretsmanager.ListSecrets"}, data="{}", timeout=3),
+        "stepfunctions": lambda: _http.post(ep, headers={"Content-Type": "application/x-amz-json-1.0", "X-Amz-Target": "AWSStepFunctions.ListStateMachines"}, data="{}", timeout=3),
     }
     for svc_name, probe_fn in service_probes.items():
         try:
             r = probe_fn()
-            try:
-                data = r.json()
-            except Exception:
-                data = r.text[:500]
+            if svc_name == "sns":
+                data = {"Topics": [{"TopicArn": arn} for arn in _topic_arns(r.text)]}
+            else:
+                try:
+                    data = r.json()
+                except Exception:
+                    data = r.text[:500]
             status["services"][svc_name] = {"reachable": True, "data": data}
         except Exception as e:
             status["services"][svc_name] = {"reachable": False, "error": str(e)}
     return status
 
 
-@mcp.tool()
+@_tool()
 def get_setup_status() -> str:
     """Full overview of everything currently in MiniStack — all services,
     resources, and health status."""
@@ -1200,7 +1348,7 @@ def get_setup_status() -> str:
     return json.dumps(status, indent=2)
 
 
-@mcp.tool()
+@_tool()
 def suggest_next_steps() -> str:
     """Based on current MiniStack resources, suggest what to do next."""
     status = _collect_setup_status()
@@ -1272,7 +1420,7 @@ _USE_CASE_MAP: list[tuple[list[str], list[str], str]] = [
 ]
 
 
-@mcp.tool()
+@_tool()
 def find_service_for_use_case(use_case: str) -> str:
     """Given a natural language use case, suggest which MiniStack services to use."""
     uc_lower = use_case.lower()
@@ -1299,7 +1447,7 @@ def find_service_for_use_case(use_case: str) -> str:
     return json.dumps({"use_case": use_case, "match_count": len(matches), "suggestions": matches[:5]}, indent=2)
 
 
-@mcp.tool()
+@_tool()
 def export_setup(format: str = "terraform") -> str:
     """Export current MiniStack state as Terraform, CloudFormation, or boto3 code.
     Queries live resources and generates the corresponding IaC."""
@@ -1410,7 +1558,7 @@ def export_setup(format: str = "terraform") -> str:
     return json.dumps({"format": fmt, "resource_count": len(resources), "code": code}, indent=2)
 
 
-@mcp.tool()
+@_tool()
 def diff_environments(endpoint_a: str, endpoint_b: str) -> str:
     """Compare two MiniStack instances by querying resources on each endpoint.
     Each endpoint must be a loopback address or the configured MiniStack host."""
@@ -1442,7 +1590,7 @@ def diff_environments(endpoint_a: str, endpoint_b: str) -> str:
 # ─── Section 8: Guidance (live, not hardcoded) ───────────────────────────────
 
 
-@mcp.tool()
+@_tool()
 def get_quickstart(service: str) -> str:
     """Return a quickstart guide for a MiniStack service. Generates boto3
     patterns dynamically from the catalog — not hardcoded examples."""
@@ -1477,7 +1625,7 @@ def get_quickstart(service: str) -> str:
     return json.dumps(guide, indent=2)
 
 
-@mcp.tool()
+@_tool()
 def compare_with_aws(service: str) -> str:
     """Compare a MiniStack service with real AWS. Shows parity status, known
     differences, and gotchas from parity.json."""
@@ -1512,7 +1660,7 @@ def compare_with_aws(service: str) -> str:
     return json.dumps(result, indent=2)
 
 
-@mcp.tool()
+@_tool()
 def get_migration_guide(from_tool: str) -> str:
     """Return migration steps from LocalStack or Moto to MiniStack. Focuses on
     endpoint config and Docker image swap — not hardcoded code examples."""
