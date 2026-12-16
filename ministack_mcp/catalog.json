@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "ministack_version": "1.6.1",
-  "generated_at": "2026-12-10T13:44:27Z",
+  "ministack_version": "1.6.2",
+  "generated_at": "2026-12-16T09:39:07Z",
   "endpoint": {
     "default_url": "http://localhost:4566",
     "default_port": 4566,
@@ -403,12 +403,13 @@
         "DeregisterScalableTarget",
         "DescribeScalableTargets",
         "DescribeScalingPolicies",
+        "ListTagsForResource",
         "PutScalingPolicy",
         "RegisterScalableTarget"
       ],
-      "operation_count": 6,
+      "operation_count": 7,
       "extraction_sources": [
-        "dict-keys (6)"
+        "dict-keys (7)"
       ]
     },
     "appsync": {
@@ -550,10 +551,11 @@
         "PutScheduledUpdateGroupAction",
         "RecordLifecycleActionHeartbeat",
         "SetDesiredCapacity",
+        "SetInstanceProtection",
         "StartInstanceRefresh",
         "UpdateAutoScalingGroup"
       ],
-      "operation_count": 27,
+      "operation_count": 28,
       "extraction_sources": [
         "pinned"
       ]
@@ -1186,6 +1188,7 @@
         "AdminDisableUser",
         "AdminEnableUser",
         "AdminGetUser",
+        "AdminGetUserAuthFactors",
         "AdminInitiateAuth",
         "AdminLinkProviderForUser",
         "AdminListGroupsForUser",
@@ -1241,6 +1244,7 @@
         "GetUICustomization",
         "GetUser",
         "GetUserAttributeVerificationCode",
+        "GetUserAuthFactors",
         "GetUserPoolMfaConfig",
         "GlobalSignOut",
         "InitiateAuth",
@@ -1255,6 +1259,7 @@
         "ListUserPools",
         "ListUsers",
         "ListUsersInGroup",
+        "ListWebAuthnCredentials",
         "MergeDeveloperIdentities",
         "ResendConfirmationCode",
         "RespondToAuthChallenge",
@@ -1281,7 +1286,7 @@
         "VerifySoftwareToken",
         "VerifyUserAttribute"
       ],
-      "operation_count": 104,
+      "operation_count": 107,
       "extraction_sources": [
         "pinned"
       ]
