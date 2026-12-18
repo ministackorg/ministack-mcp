@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "ministack_version": "1.6.2",
-  "generated_at": "2026-12-16T09:39:07Z",
+  "ministack_version": "1.6.3",
+  "generated_at": "2026-12-18T22:08:21Z",
   "endpoint": {
     "default_url": "http://localhost:4566",
     "default_port": 4566,
@@ -62,10 +62,12 @@
         "CreateLoadBalancer",
         "CreateRule",
         "CreateTargetGroup",
+        "CreateTrustStore",
         "DeleteListener",
         "DeleteLoadBalancer",
         "DeleteRule",
         "DeleteTargetGroup",
+        "DeleteTrustStore",
         "DeregisterTargets",
         "DescribeListenerAttributes",
         "DescribeListenerCertificates",
@@ -77,12 +79,16 @@
         "DescribeTargetGroupAttributes",
         "DescribeTargetGroups",
         "DescribeTargetHealth",
+        "DescribeTrustStoreAssociations",
+        "DescribeTrustStores",
+        "GetTrustStoreCaCertificatesBundle",
         "ModifyListener",
         "ModifyListenerAttributes",
         "ModifyLoadBalancerAttributes",
         "ModifyRule",
         "ModifyTargetGroup",
         "ModifyTargetGroupAttributes",
+        "ModifyTrustStore",
         "RegisterTargets",
         "RemoveListenerCertificates",
         "RemoveTags",
@@ -91,7 +97,7 @@
         "SetSecurityGroups",
         "SetSubnets"
       ],
-      "operation_count": 34,
+      "operation_count": 40,
       "extraction_sources": [
         "pinned"
       ]
@@ -2836,6 +2842,7 @@
         "DescribeDomainChangeProgress",
         "DescribeDomainConfig",
         "DescribeDomains",
+        "DescribeDryRunProgress",
         "DescribePackages",
         "DissociatePackage",
         "GetCompatibleVersions",
@@ -2847,7 +2854,7 @@
         "UpdateDomainConfig",
         "UpdatePackage"
       ],
-      "operation_count": 20,
+      "operation_count": 21,
       "extraction_sources": [
         "pinned"
       ]
@@ -4086,7 +4093,8 @@
       "files": [
         "ministack/app.py",
         "ministack/core/container_reaper.py",
-        "ministack/core/rds_iam.py"
+        "ministack/core/rds_iam.py",
+        "ministack/services/alb.py"
       ],
       "default": "0.0.0.0"
     },
@@ -4279,6 +4287,7 @@
         "ministack/core/lambda_runtime.py",
         "ministack/core/container_reaper.py",
         "ministack/services/rds.py",
+        "ministack/services/alb.py",
         "ministack/services/dynamodb.py",
         "ministack/services/cognito.py",
         "ministack/services/sqs.py",
@@ -4542,6 +4551,7 @@
         "ministack/core/router.py",
         "ministack/services/rds.py",
         "ministack/services/elasticache.py",
+        "ministack/services/alb.py",
         "ministack/services/dynamodb.py",
         "ministack/services/opensearch.py",
         "ministack/services/cognito.py",
