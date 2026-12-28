@@ -310,6 +310,18 @@ def _extract_env_vars() -> dict[str, dict]:
     return found
 
 
+def _extract_cfn_resource_types() -> list[str]:
+    """The keys of _RESOURCE_HANDLERS: the types a stack can create (anything else is Unrecognized)."""
+    path = os.path.join(SERVICES_DIR, "cloudformation", "provisioners.py")
+    with open(path, "r", encoding="utf-8") as f:
+        tree = ast.parse(f.read())
+    for node in tree.body:
+        targets = node.targets if isinstance(node, ast.Assign) else [getattr(node, "target", None)]
+        if any(isinstance(t, ast.Name) and t.id == "_RESOURCE_HANDLERS" for t in targets):
+            return sorted(k.value for k in node.value.keys if isinstance(k, ast.Constant))
+    raise RuntimeError("_RESOURCE_HANDLERS not found in cloudformation/provisioners.py")
+
+
 def build() -> dict:
     global ROOT, SERVICES_DIR, MINISTACK_DIR, PYPROJECT
     paths = _paths()
@@ -384,13 +396,16 @@ def build() -> dict:
         "endpoint": {
             "default_url": "http://localhost:4566",
             "default_port": 4566,
-            "auth_model": "SigV4 not validated; access key ID is read to derive account",
+            "auth_model": ("AUTH=false (default): signatures and IAM policies are not checked, the access key ID "
+                           "selects the account. AUTH=true: IAM policies are evaluated and IAM user or STS "
+                           "session signatures are verified."),
             "default_account": "000000000000",
             "default_region": "us-east-1",
         },
         "service_count": len(services),
         "services": services,
         "env_vars": dict(sorted(env_clean.items())),
+        "cloudformation_resource_types": _extract_cfn_resource_types(),
     }
 
 

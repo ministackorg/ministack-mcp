@@ -2898,6 +2898,7 @@
     "PutConfigurationSetVdmOptions",
     "PutEmailIdentityConfigurationSetAttributes",
     "PutTenantSuppressionAttributes",
+    "SendBulkEmail",
     "SendEmail",
     "TagResource",
     "UntagResource",

@@ -940,31 +940,15 @@ def run_smoke_test(services: str = "s3,dynamodb,sqs,sns,lambda") -> str:
 
 @_tool()
 def check_terraform_coverage(resource_types: str) -> str:
-    """Check which Terraform/CloudFormation resource types are supported by
-    MiniStack. Pass a comma-separated list like 'AWS::S3::Bucket,AWS::Lambda::Function'."""
+    """Check which CloudFormation resource types a MiniStack stack can create.
+    Pass a comma-separated list like 'AWS::S3::Bucket,AWS::Lambda::Function'."""
     types = [t.strip() for t in resource_types.split(",") if t.strip()]
-    catalog_services = set(_CATALOG.get("services", {}).keys())
+    known = set(_CATALOG.get("cloudformation_resource_types", []))
     results = []
     for rt in types:
-        # Map AWS::ServiceName::Resource to service name
-        parts = rt.replace("::", "/").split("/")
-        svc_guess = parts[1].lower() if len(parts) >= 2 else rt.lower()
-        # Try common mappings
-        mapping = {
-            "s3": "s3", "dynamodb": "dynamodb", "lambda": "lambda_svc",
-            "sqs": "sqs", "sns": "sns", "iam": "iam", "ec2": "ec2",
-            "ecs": "ecs", "eks": "eks", "rds": "rds", "kinesis": "kinesis",
-            "secretsmanager": "secretsmanager", "ssm": "ssm",
-            "stepfunctions": "stepfunctions", "cloudformation": "cloudformation",
-            "apigateway": "apigateway", "apigatewayv2": "apigateway",
-            "route53": "route53", "cloudfront": "cloudfront", "kms": "kms",
-            "acm": "acm", "cognito": "cognito", "events": "eventbridge",
-            "wafv2": "waf", "elasticache": "elasticache",
-        }
-        svc_key = mapping.get(svc_guess, svc_guess)
-        found = svc_key in catalog_services
-        parity_status = _PARITY.get("services", {}).get(svc_key, {}).get("status", "unknown") if found else "not found"
-        results.append({"resource_type": rt, "service": svc_key, "supported": found, "status": parity_status})
+        supported = rt in known or rt.startswith("Custom::")
+        results.append({"resource_type": rt, "supported": supported,
+                        "note": None if supported else "CloudFormation answers Unrecognized resource types"})
     covered = sum(1 for r in results if r["supported"])
     return json.dumps({"total": len(results), "covered": covered, "results": results}, indent=2)
 
@@ -1636,9 +1620,8 @@ def compare_with_aws(service: str) -> str:
     rec = _service_record(svc)
     common_differences = [
         "No billing or cost tracking — all API calls are free.",
-        "IAM policies are stored but NOT evaluated — all calls are implicitly allowed.",
-        "SigV4 signatures are not validated — any access key works.",
-        "No multi-region — all resources live in the configured region.",
+        "With the default AUTH=false, IAM policies are not evaluated and signatures are not checked; AUTH=true turns both on.",
+        "Resources are scoped per account (from the access key ID) and per region.",
         "No resource quotas (except where explicitly noted, e.g., DynamoDB item size).",
         "No eventual consistency simulation — reads are immediately consistent.",
     ]
