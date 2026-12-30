@@ -307,7 +307,26 @@ def _extract_env_vars() -> dict[str, dict]:
                         entry["default"] = default
                     except TypeError:
                         entry["default"] = repr(default)
+            _apply_or_fallbacks(tree, found)
     return found
+
+
+def _apply_or_fallbacks(tree, found: dict) -> None:
+    """X = os.environ.get("K", "") then Y = X or "value": "value" is K's default."""
+    names: dict[str, str] = {}
+    for node in ast.walk(tree):
+        if not (isinstance(node, ast.Assign) and len(node.targets) == 1 and isinstance(node.targets[0], ast.Name)):
+            continue
+        value = node.value
+        if (isinstance(value, ast.Call) and getattr(value.func, "attr", "") in ("get", "getenv")
+                and value.args and isinstance(value.args[0], ast.Constant) and isinstance(value.args[0].value, str)):
+            names[node.targets[0].id] = value.args[0].value
+        elif (isinstance(value, ast.BoolOp) and isinstance(value.op, ast.Or) and len(value.values) == 2
+              and isinstance(value.values[0], ast.Name) and value.values[0].id in names
+              and isinstance(value.values[1], ast.Constant)):
+            entry = found.get(names[value.values[0].id])
+            if entry is not None and entry["default"] in (None, ""):
+                entry["default"] = value.values[1].value
 
 
 def _extract_cfn_resource_types() -> list[str]:

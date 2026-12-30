@@ -38,7 +38,7 @@
       "gotchas": [
         "lambda, ip and instance targets are routed (ip/instance by HTTP to the target Id); targets get X-Forwarded-For/Proto/Port and X-Amzn-Trace-Id as AWS sets them",
         "source-ip condition always matches — no real network layer",
-        "Health checks run for real on HTTP and HTTPS target groups of instance and ip targets that a load balancer forwards to; TCP, gRPC and enabled Lambda health checks still report healthy",
+        "Health checks run for real on HTTP and HTTPS target groups of instance and ip targets that a load balancer forwards to, over HTTP/2 for GRPC and HTTP2 target groups (a GRPC one matched by grpc-status against Matcher.GrpcCode); TCP and enabled Lambda health checks still report healthy",
         "No real load balancing — first matching listener is used"
       ]
     },
@@ -157,7 +157,7 @@
     },
     "cloudformation": {
       "status": "partial",
-      "notes": "Stack lifecycle, 15 intrinsics, 208 resource types (the list is cloudformation_resource_types in the catalog); some resources couple directly to service modules. AppConfig CFN surface complete: Application + Environment + ConfigurationProfile + HostedConfigurationVersion + DeploymentStrategy + Deployment, with Ref / Fn::GetAtt return values (EnvironmentId; ConfigurationProfileId + KmsKeyArn; VersionNumber; Id; DeploymentNumber + State) matching the AWS reference. HostedConfigurationVersion enforces the optional LatestVersionNumber locking token; Deployment tags stored against the AWS-shape ARN. AWS::Events::Archive, and AWS::CloudFormation::StackSet for a SELF_MANAGED StackSet with one instance in the stack's own account and Region (DescribeStackSet, ListStackInstances); change sets run Early Validation. 1.6.5 adds AWS::BedrockAgentCore::Runtime (Ref is the runtime ID), AWS::Budgets::Budget, AWS::WAFv2::IPSet, AWS::EC2::SecurityGroupIngress and AWS::EC2::SecurityGroupEgress, and applies TimeToLiveSpecification, LifecycleConfiguration, Object Lock, DurableConfig and alarm Metrics."
+      "notes": "Stack lifecycle, 15 intrinsics, 210 resource types (the list is cloudformation_resource_types in the catalog); some resources couple directly to service modules. AppConfig CFN surface complete: Application + Environment + ConfigurationProfile + HostedConfigurationVersion + DeploymentStrategy + Deployment, with Ref / Fn::GetAtt return values (EnvironmentId; ConfigurationProfileId + KmsKeyArn; VersionNumber; Id; DeploymentNumber + State) matching the AWS reference. HostedConfigurationVersion enforces the optional LatestVersionNumber locking token; Deployment tags stored against the AWS-shape ARN. AWS::Events::Archive, and AWS::CloudFormation::StackSet for a SELF_MANAGED StackSet with one instance in the stack's own account and Region (DescribeStackSet, ListStackInstances); change sets run Early Validation. 1.6.5 adds AWS::BedrockAgentCore::Runtime (Ref is the runtime ID), AWS::Budgets::Budget, AWS::WAFv2::IPSet, AWS::EC2::SecurityGroupIngress and AWS::EC2::SecurityGroupEgress, and applies TimeToLiveSpecification, LifecycleConfiguration, Object Lock, DurableConfig and alarm Metrics."
     },
     "cloudfront": {
       "status": "full",
@@ -169,7 +169,7 @@
         "Distributions deploy instantly — no real CDN edge propagation",
         "CloudFront Functions run in Node.js on the data plane; without node they cannot run",
         "Invalidations complete immediately",
-        "No HTTP caching: every viewer request is fetched from its origin (S3, custom, or an ALB or Function URL in this MiniStack); other AWS hostnames answer 502",
+        "GET and HEAD responses are cached by the behavior's TTLs and the origin's Cache-Control (X-Cache Hit, Miss or RefreshHit from cloudfront, CreateInvalidation evicts); origins are S3, custom, or an ALB or Function URL in this MiniStack, and other AWS hostnames answer 502",
         "Brotli (br) needs the optional brotli Python package; without it a viewer accepting gzip gets gzip and a br-only viewer gets the uncompressed object"
       ]
     },
@@ -237,7 +237,8 @@
       "gotchas": [
         "JWTs are locally signed — not interchangeable with real AWS Cognito tokens",
         "Email/SMS verification is auto-confirmed — no actual delivery",
-        "Identity pool credentials are synthetic — no real STS federation"
+        "Identity pool credentials are synthetic — no real STS federation",
+        "Passkey registration (StartWebAuthnRegistration, CompleteWebAuthnRegistration, ListWebAuthnCredentials, DeleteWebAuthnCredential) verifies ES256 and RS256 credentials but not attestation statements; USER_AUTH offers PASSWORD and PASSWORD_SRP, not EMAIL_OTP or SMS_OTP"
       ]
     },
     "cur": {
@@ -570,7 +571,7 @@
       "persistence": true,
       "multi_tenant": true,
       "real_backend": "docker",
-      "notes": "11 operations: CreateDomain, DescribeDomain, DescribeDomains, DeleteDomain, ListDomainNames, UpdateDomainConfig, DescribeDomainConfig, DescribeDomainChangeProgress, ListVersions, GetCompatibleVersions, AddTags/ListTags/RemoveTags. Management plane on /2021-01-01/* (boto3.client('opensearch'), SigV4 scope es). Default data plane is a stub (<domain>.ministack.local:9200). Set OPENSEARCH_DATAPLANE=1 to spawn one real opensearchproject/opensearch container per CreateDomain. Add OPENSEARCH_DASHBOARDS=1 for a per-domain dashboards sidecar. Engine containers run with a 512 MB Java heap.",
+      "notes": "Operations: CreateDomain, DescribeDomain, DescribeDomains, DeleteDomain, ListDomainNames, UpdateDomainConfig, DescribeDomainConfig, DescribeDomainChangeProgress, ListVersions, GetCompatibleVersions, UpgradeDomain, GetUpgradeStatus, GetUpgradeHistory, AddTags/ListTags/RemoveTags. Management plane on /2021-01-01/* (boto3.client('opensearch'), SigV4 scope es). Default data plane is a stub (<domain>.ministack.local:9200). Set OPENSEARCH_DATAPLANE=1 to spawn one real opensearchproject/opensearch container per CreateDomain. Add OPENSEARCH_DASHBOARDS=1 for a per-domain dashboards sidecar. Engine containers run with a 512 MB Java heap.",
       "gotchas": [
         "Data plane is a stub endpoint by default — no actual Elasticsearch/OpenSearch queries",
         "Real containers require Docker socket and OPENSEARCH_DATAPLANE=1",
@@ -900,7 +901,7 @@
       "persistence": true,
       "multi_tenant": true,
       "real_backend": null,
-      "notes": "AgentCore control plane (runtimes, endpoints, versions, Memory, resource policies) and data plane (InvokeAgentRuntime, Memory events and records). AWS::BedrockAgentCore::Runtime in CloudFormation.",
+      "notes": "AgentCore control plane (runtimes, endpoints, versions, Memory, code interpreters, resource policies) and data plane (InvokeAgentRuntime, Memory events and records). AWS::BedrockAgentCore::Runtime and AWS::BedrockAgentCore::CodeInterpreterCustom in CloudFormation; code interpreter sessions are not emulated.",
       "gotchas": [
         "InvokeAgentRuntime runs a containerUri image in Docker (full image); without Docker or for a code artifact it answers a deterministic echo",
         "Memory strategies are stored but no extraction runs",

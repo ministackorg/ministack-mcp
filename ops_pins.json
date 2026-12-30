@@ -700,7 +700,11 @@
     "StartMemoryExtractionJob",
     "UpdateAgentRuntime",
     "UpdateAgentRuntimeEndpoint",
-    "UpdateMemory"
+    "UpdateMemory",
+    "CreateCodeInterpreter",
+    "GetCodeInterpreter",
+    "ListCodeInterpreters",
+    "DeleteCodeInterpreter"
   ],
   "bedrock_runtime": [
     "ApplyGuardrail",
@@ -1083,7 +1087,17 @@
     "UpdateUserPoolClient",
     "UpdateUserPoolDomain",
     "VerifySoftwareToken",
-    "VerifyUserAttribute"
+    "VerifyUserAttribute",
+    "StartWebAuthnRegistration",
+    "CompleteWebAuthnRegistration",
+    "DeleteWebAuthnCredential",
+    "CreateCIMDPolicy",
+    "DescribeCIMDPolicy",
+    "UpdateCIMDPolicy",
+    "DeleteCIMDPolicy",
+    "ListCIMDPolicies",
+    "ListClientMetadataURLs",
+    "UpdateClientMetadataURLState"
   ],
   "cur": [
     "DeleteReportDefinition",
@@ -2343,7 +2357,10 @@
     "ListVersions",
     "RemoveTags",
     "UpdateDomainConfig",
-    "UpdatePackage"
+    "UpdatePackage",
+    "UpgradeDomain",
+    "GetUpgradeStatus",
+    "GetUpgradeHistory"
   ],
   "opensearchserverless": [
     "BatchGetCollection",
@@ -2639,7 +2656,11 @@
     "DeleteBucketIntelligentTieringConfiguration",
     "GetBucketIntelligentTieringConfiguration",
     "ListBucketIntelligentTieringConfigurations",
-    "PutBucketIntelligentTieringConfiguration"
+    "PutBucketIntelligentTieringConfiguration",
+    "PutBucketInventoryConfiguration",
+    "GetBucketInventoryConfiguration",
+    "DeleteBucketInventoryConfiguration",
+    "ListBucketInventoryConfigurations"
   ],
   "s3files": [
     "CreateAccessPoint",

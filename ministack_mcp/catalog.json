@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "ministack_version": "1.6.5",
-  "generated_at": "2026-12-28T13:20:17Z",
+  "ministack_version": "1.6.6",
+  "generated_at": "2026-12-30T09:42:48Z",
   "endpoint": {
     "default_url": "http://localhost:4566",
     "default_port": 4566,
@@ -819,16 +819,19 @@
         "BatchUpdateMemoryRecords",
         "CreateAgentRuntime",
         "CreateAgentRuntimeEndpoint",
+        "CreateCodeInterpreter",
         "CreateEvent",
         "CreateMemory",
         "DeleteAgentRuntime",
         "DeleteAgentRuntimeEndpoint",
+        "DeleteCodeInterpreter",
         "DeleteEvent",
         "DeleteMemory",
         "DeleteMemoryRecord",
         "DeleteResourcePolicy",
         "GetAgentRuntime",
         "GetAgentRuntimeEndpoint",
+        "GetCodeInterpreter",
         "GetEvent",
         "GetMemory",
         "GetMemoryRecord",
@@ -838,6 +841,7 @@
         "ListAgentRuntimeEndpoints",
         "ListAgentRuntimeVersions",
         "ListAgentRuntimes",
+        "ListCodeInterpreters",
         "ListEvents",
         "ListMemories",
         "ListMemoryExtractionJobs",
@@ -850,7 +854,7 @@
         "UpdateAgentRuntimeEndpoint",
         "UpdateMemory"
       ],
-      "operation_count": 35,
+      "operation_count": 39,
       "extraction_sources": [
         "pinned"
       ]
@@ -1209,8 +1213,10 @@
         "AdminUserGlobalSignOut",
         "AssociateSoftwareToken",
         "ChangePassword",
+        "CompleteWebAuthnRegistration",
         "ConfirmForgotPassword",
         "ConfirmSignUp",
+        "CreateCIMDPolicy",
         "CreateGroup",
         "CreateIdentityPool",
         "CreateIdentityProvider",
@@ -1219,6 +1225,7 @@
         "CreateUserPool",
         "CreateUserPoolClient",
         "CreateUserPoolDomain",
+        "DeleteCIMDPolicy",
         "DeleteGroup",
         "DeleteIdentityPool",
         "DeleteIdentityProvider",
@@ -1229,6 +1236,8 @@
         "DeleteUserPoolClient",
         "DeleteUserPoolClientSecret",
         "DeleteUserPoolDomain",
+        "DeleteWebAuthnCredential",
+        "DescribeCIMDPolicy",
         "DescribeIdentity",
         "DescribeIdentityPool",
         "DescribeIdentityProvider",
@@ -1254,6 +1263,8 @@
         "GetUserPoolMfaConfig",
         "GlobalSignOut",
         "InitiateAuth",
+        "ListCIMDPolicies",
+        "ListClientMetadataURLs",
         "ListGroups",
         "ListIdentities",
         "ListIdentityPools",
@@ -1276,11 +1287,14 @@
         "SetUserMFAPreference",
         "SetUserPoolMfaConfig",
         "SignUp",
+        "StartWebAuthnRegistration",
         "TagResource",
         "UnlinkDeveloperIdentity",
         "UnlinkIdentity",
         "UntagResource",
         "UpdateAuthEventFeedback",
+        "UpdateCIMDPolicy",
+        "UpdateClientMetadataURLState",
         "UpdateIdentityPool",
         "UpdateIdentityProvider",
         "UpdateManagedLoginBranding",
@@ -1292,7 +1306,7 @@
         "VerifySoftwareToken",
         "VerifyUserAttribute"
       ],
-      "operation_count": 107,
+      "operation_count": 117,
       "extraction_sources": [
         "pinned"
       ]
@@ -2846,15 +2860,18 @@
         "DescribePackages",
         "DissociatePackage",
         "GetCompatibleVersions",
+        "GetUpgradeHistory",
+        "GetUpgradeStatus",
         "ListDomainNames",
         "ListPackagesForDomain",
         "ListTags",
         "ListVersions",
         "RemoveTags",
         "UpdateDomainConfig",
-        "UpdatePackage"
+        "UpdatePackage",
+        "UpgradeDomain"
       ],
-      "operation_count": 21,
+      "operation_count": 24,
       "extraction_sources": [
         "pinned"
       ]
@@ -3125,6 +3142,7 @@
         "DeleteBucketCors",
         "DeleteBucketEncryption",
         "DeleteBucketIntelligentTieringConfiguration",
+        "DeleteBucketInventoryConfiguration",
         "DeleteBucketLifecycle",
         "DeleteBucketOwnershipControls",
         "DeleteBucketPolicy",
@@ -3148,6 +3166,7 @@
         "GetBucketCors",
         "GetBucketEncryption",
         "GetBucketIntelligentTieringConfiguration",
+        "GetBucketInventoryConfiguration",
         "GetBucketLifecycleConfiguration",
         "GetBucketLocation",
         "GetBucketLogging",
@@ -3176,6 +3195,7 @@
         "ListAccessPoints",
         "ListAccessPointsForObjectLambda",
         "ListBucketIntelligentTieringConfigurations",
+        "ListBucketInventoryConfigurations",
         "ListBuckets",
         "ListMultiRegionAccessPoints",
         "ListMultipartUploads",
@@ -3193,6 +3213,7 @@
         "PutBucketCors",
         "PutBucketEncryption",
         "PutBucketIntelligentTieringConfiguration",
+        "PutBucketInventoryConfiguration",
         "PutBucketLifecycleConfiguration",
         "PutBucketLogging",
         "PutBucketNotificationConfiguration",
@@ -3218,7 +3239,7 @@
         "UploadPartCopy",
         "WriteGetObjectResponse"
       ],
-      "operation_count": 108,
+      "operation_count": 112,
       "extraction_sources": [
         "pinned"
       ]
@@ -4989,6 +5010,7 @@
     "AWS::AutoScaling::ScheduledAction",
     "AWS::Backup::BackupPlan",
     "AWS::Backup::BackupVault",
+    "AWS::BedrockAgentCore::CodeInterpreterCustom",
     "AWS::BedrockAgentCore::Runtime",
     "AWS::Budgets::Budget",
     "AWS::CDK::Metadata",
@@ -5011,6 +5033,7 @@
     "AWS::CodeBuild::Project",
     "AWS::CodeDeploy::Application",
     "AWS::CodeDeploy::DeploymentGroup",
+    "AWS::Cognito::CIMDPolicy",
     "AWS::Cognito::IdentityPool",
     "AWS::Cognito::IdentityPoolPrincipalTag",
     "AWS::Cognito::IdentityPoolRoleAttachment",
